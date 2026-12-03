@@ -26,12 +26,12 @@ public class Main {
     private static void createGUI() {
         SwingUtilities.invokeLater(() -> {
             // Initialize JFrame
-            JFrame frame = new JFrame("Sprite Example");
+            JFrame frame = new JFrame("Kiting Trainer");
 
             // Initialize GamePanel to be a dark green
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
 
-            // Add 3 PixelSprites to the GamePanel
+            // Add 1 PixelSprites to the GamePanel
             // Courtesy of Veronica Choulga
             panel.addSprite(new PixelSprite("assets/MainCharacter.png", 200, 200));
 
