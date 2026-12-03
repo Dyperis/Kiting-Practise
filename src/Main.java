@@ -33,7 +33,7 @@ public class Main {
 
             // Add 3 PixelSprites to the GamePanel
             // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("MainCharacter.png", 200, 200));
+            panel.addSprite(new PixelSprite("assets/MainCharacter.png", 200, 200));
 
 
             // Set up the frame parameters and make visible
