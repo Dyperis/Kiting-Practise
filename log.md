@@ -160,3 +160,53 @@ New Prompt : if game.update only run when key is press then player not pressing 
 
 AI willingly ignores that the cordinate x y in player is supposed to be the center of the sprite and not the corner. This had to be fixed on my own by calculating a new corner for x/y as the center
  
+Prompt: add a button at the bottom of the screen asking if the player want WASD or MOUSE control. Build Mouse Control that work by getting the coordinates of where the mouse clicked was. From that point draw a point to players. and tell players to move to that positions based on the player speed. No path finding yet just draw a straigth forward.
+
+When building this, qwen coded this:
+/*
+     * Moves the player in a straight line toward (targetX, targetY) at
+     * baseSpeed (px/sec), advancing by at most baseSpeed * dt this tick.
+     * There is no path finding: the player heads directly at the point and
+     * snaps to it once within ARRIVAL_EPS, then stops. Returns true while a
+     * move is still in progress, false once the player has reached (or is
+     * already at) the target.
+     */
+    public boolean moveTowards(double targetX, double targetY, double dt) {
+        double dx = targetX - this.x;
+        double dy = targetY - this.y;
+        double dist = Math.sqrt(dx * dx + dy * dy);
+        // Already there (or target equals current position): snap and stop.
+        if (dist <= ARRIVAL_EPS) {
+            this.x = targetX;
+            this.y = targetY;
+            return false;
+        }
+        // Travel the smaller of (step length) and (remaining distance) so we
+        // never overshoot the target.
+        double step = this.baseSpeed * dt;
+        if (step > dist) {
+            step = dist;
+        }
+        this.x += (dx / dist) * step;
+        this.y += (dy / dist) * step;
+        return true;
+    }
+
+However, it has never define ARRIVAL_EPS at anypart in the code. I have to add it manually as a static field. 
+When tested visually in a game test, mouse button did not work, the game was unable to switch to mouse control. 
+
+Prompt to fix:
+Mousebutton cant be clicked
+The Fix: 
+    private void updateModeButtons() {
+        boolean wasd = game.getMode() == Game.ControlMode.WASD;
+        markActive(wasdButton, wasd);
+        markActive(mouseButton, !wasd);
+    }
+
+    // Renders the button bold when it is the selected mode, plain otherwise.
+    private void markActive(JButton button, boolean active) {
+        Font base = button.getFont();
+        button.setFont(active ? base.deriveFont(Font.BOLD)
+                : base.deriveFont(Font.PLAIN));
+   

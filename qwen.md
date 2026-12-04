@@ -9,6 +9,47 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-04 — Control-mode toggle (WASD vs MOUSE) + click-to-move
+
+Added a bottom on-screen toggle asking the player whether they want WASD or
+MOUSE control, and built MOUSE control as straight-line click-to-move (no path
+finding yet). Changes:
+
+- **`src/Game.java`** — Added a `ControlMode` enum (`WASD`, `MOUSE`), a current
+  `mode` (defaults to `WASD` so prior behavior is unchanged), and mouse-target
+  state (`targetX/targetY/hasTarget`) with `setMode(...)`,
+  `setMouseTarget(x, y)`, and getters the panel uses to render. `update(...)`
+  now branches: in `MOUSE` mode it advances the player toward the target via
+  `player.moveTowards(...)` and clears the target on arrival; in `WASD` mode it
+  keeps calling `player.movePlayer(...)`. Switching modes clears any pending
+  target so a stale click doesn't keep moving the player.
+
+- **`src/Player.java`** — Added `moveTowards(double targetX, double targetY,
+  double dt)`: moves in a straight line toward the point at `baseSpeed`
+  (px/sec), capped at `baseSpeed * dt` per tick and clamped so it never
+  overshoots; snaps to the target once within `ARRIVAL_EPS` and returns
+  `false` (done) / `true` (still moving).
+
+- **`src/GamePanel.java`** — Switched to a `BorderLayout`; added a bottom
+  control-mode bar (`buildModeSelector()`) with `WASD` and `MOUSE` buttons
+  (`updateModeButtons()` highlights the active one and returns focus to the
+  panel). The panel's `MouseAdapter` now records a click as a move target when
+  in `MOUSE` mode (world coords == panel pixels). `paintComponent` draws a
+  dashed white guide line from the player to the target plus a red marker dot
+  via `drawMouseGuide(...)` while a `MOUSE` target is active.
+
+**Follow-up fix:** The first version highlighted the active mode by
+disabling the inactive button, which made `MOUSE` unclickable while in the
+default `WASD` mode. `updateModeButtons()` now keeps both buttons always
+enabled and marks the active one with a bold font via `markActive(...)`.
+
+**Build status:** `javac -d out src/*.java` compiles cleanly (`BUILD_OK`).
+**Run:** `cd /Users/dangminh/Kiting-Practise && java -cp out Main` — click the
+`MOUSE` button at the bottom, then click anywhere in the play area; the player
+walks straight to that point and stops (WASD still works in `WASD` mode).
+
+---
+
 ## 2026-12-04 — Continuous game loop + WASD control + speed/visual fixes
 
 Implemented a controllable main character driven by the game simulation, with the

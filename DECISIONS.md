@@ -8,11 +8,11 @@
 |:---|:---|:---|
 | 1 |Player sprite renders on screen | eyes |
 | 2 | Keyboard input: Arrow/WASD keys move the player | eyes |
-| 3 | Mouse input: Mouse can be used to move the player but mainly for aiming | eyes/test |
+| 3 | Mouse input: Mouse can be used to move the player| eyes/test |
 | 4 | Collision detection: First Map, Solid walls block player movement, Rivers slow player down Bush prevent enemy from seeing you but you can't hit them| test / run |
 | 5 | Enemy Type 1: Melee chaser moves toward player | eyes + run |
 | 6 | Hitbox for enemy and players, implementing a damage and health | test / run |
-| 7 | Add Player Attack: using mouse input to shoot arrows with its own hitbox| eyes/test |
+| 7 | Add Player Attack: using mouse input to shoot arrows with its own hitbox and aiming with mouse| eyes/test |
 | 8 | Victory / Defeat conditions & state triggers | test / run |
 | 9 | Game Screens: Title screen, UI status HUD, Win/Lose screens | eyes |
 | 10 | Level Progression: Level 1 to Level 3 loading | test / run |
