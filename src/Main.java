@@ -28,13 +28,21 @@ public class Main {
             // Initialize JFrame
             JFrame frame = new JFrame("Kiting Trainer");
 
-            // Initialize GamePanel to be a dark green
-            GamePanel panel = new GamePanel(Color.decode("#2f7a30"));
+            // Create the player (start location 200, 200) and the game that
+            // owns it. The game advances the player; the panel just paints.
+            Player player = new Player(200.0, 200.0);
+            Game game = new Game(player);
 
-            // Add 1 PixelSprites to the GamePanel
+            // Initialize GamePanel to be a dark green, giving it the game so
+            // it can run the loop and forward WASD input to the player.
+            GamePanel panel = new GamePanel(Color.decode("#2f7a30"), game);
+
+            // Add 1 PixelSprite to the GamePanel and mark it as the player's
+            // visual, so its on-screen position tracks Player x/y.
             // Courtesy of Veronica Choulga
-            panel.addSprite(new PixelSprite("assets/MainCharacter.png", 200, 200));
-
+            PixelSprite playerSprite = new PixelSprite("assets/MainCharacter.png", 200, 200);
+            panel.addSprite(playerSprite);
+            panel.setPlayerSprite(playerSprite);
 
             // Set up the frame parameters and make visible
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -42,6 +50,10 @@ public class Main {
             frame.setLocationRelativeTo(null);
             frame.add(panel);
             frame.setVisible(true);
+
+            // The panel must have keyboard focus or its KeyListener (WASD)
+            // never fires, so the player would be uncontrollable.
+            panel.requestFocusInWindow();
         });
     }
 }

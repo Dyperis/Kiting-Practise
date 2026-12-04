@@ -6,7 +6,7 @@ public class Player {
     public Player(Double x, Double y){
         this.x = x;
         this.y = y;
-        this.baseSpeed = 1.0;
+        this.baseSpeed = 200.0;
     }
     
     //Getters

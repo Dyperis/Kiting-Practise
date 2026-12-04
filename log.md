@@ -15,3 +15,148 @@ because the game update every dt(a given time) we need to account for that. Chan
         this.x += xChange * this.baseSpeed * dt;
         this.y += yChange * this.baseSpeed * dt;
     }
+
+enlarge the sprite in this file so when i run it it is bigger. maybe like twice as big
+
+    // Multiplier applied to the image size when rendering (2 = twice as big)
+    private static final int DISPLAY_SCALE = 2;
+
+Wrong cus this wont make it larger when print
+
+g.drawImage(image, px, py, this.image.getWidth() * 2, this.image.getHeight() * 2, null);
+
+Make update(dt) in Game.java that runs one tick in everytime there is a player input. Then make GamePanel take in WASD input and Game use that to tell player.java where the player is. then change main to accomendate this changes so I can control the maincharacrer sprint with WASD
+
+RESULT : 
+Now I understand the full codebase. Let me plan the changes:
+Game.java — Add a update(double dt) method that:
+Reads current key input state (WASD) to determine direction
+Calls player.movePlayer(xChange, yChange, dt) to update player position
+Needs to know about input state, so Game should hold a reference to the input state or receive it
+GamePanel.java — Add a KeyListener that tracks WASD key presses/releases. On key press, it should call game.update(dt) (one tick per input). The panel needs a reference to Game.
+Player.java — Already has movePlayer(int xChange, int yChange, double dt) which is good. But wait, there's a problem: x and y are Double (boxed) and baseSpeed is Double. The += operator should work with autoboxing/unboxing. Actually looking more carefully:
+this.x += xChange * this.baseSpeed * dt;
+This should work fine with autoboxing/unboxing.
+PixelSprite.java — Currently PixelSprite has its own x, y and draw method. The draw method receives x, y from the Sprite interface call in GamePanel's paintComponent: s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight()). So the sprite draws itself at its own x, y.
+The issue is that Player's position needs to drive the PixelSprite's position. So either:
+The PixelSprite for the main character should read from Player's position
+Or Game.update() should sync Player position to the PixelSprite
+I think the cleanest approach is: in GamePanel's paintComponent, when drawing sprites, we need the main character sprite to use the Player's x,y. But GamePanel currently doesn't know about Player vs other sprites.
+Actually, a simpler approach: have PixelSprite have a setPosition(x, y) method, and in Game.update(dt), after moving the player, update the pixel sprite's position.
+Wait, but GamePanel currently loops through sprites and calls s.draw(g, s.getX(), s.getY(), ...) — each sprite draws itself at its own x,y. So if I give PixelSprite a way to set its x,y externally, I can sync Player position to the main character's PixelSprite.
+Let me think about this more simply. The architecture:
+Main.java: Creates GamePanel, Game, Player, PixelSprite. Links them together.
+GamePanel.java: Has a KeyListener for WASD. Has reference to Game. On key event (press), calls game.update(dt). In paintComponent, draws sprites.
+Game.java: Has update(double dt) that reads key input (passed in or from GamePanel), computes direction, calls player.movePlayer(). After moving, syncs player position to the sprite.
+Actually, let me keep it simpler. The key state (which keys are currently pressed) should be tracked in GamePanel. GamePanel passes that to Game.update(). Game calls player.movePlayer(). The PixelSprite for the player reads position from the Player object.
+Let me look at how the sprite system works again. In paintComponent:
+s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
+So it uses each sprite's own getX(), getY(). PixelSprite has its own internal x,y.
+For the main character, the cleanest approach: give PixelSprite a setPosition(double x, double y) method, and have Game.update() update the pixel sprite's position from the player's position.
+OR even simpler: don't modify PixelSprite much. In Game.update(), after calling player.movePlayer(), just set the main character sprite's x,y. But Game doesn't have a reference to PixelSprite.
+Let me think about the cleanest approach that matches the existing code style...
+I think the simplest is:
+GamePanel tracks key states (Set of currently pressed keys)
+GamePanel has a reference to Game
+On key event, GamePanel calls game.update(dt)
+Game.update() reads the key set from GamePanel (or receives direction as parameter), calls player.movePlayer()
+PixelSprite gets a setPosition method
+In paintComponent, before drawing, GamePanel syncs the player position to the main character sprite
+Actually, let me simplify even more. Game should own the player and know about input. GamePanel should just be the rendering + input layer.
+Here's my plan:
+GamePanel.java changes:
+Add a Set<Integer> keysPressed field to track currently held keys
+Add a KeyListener for WASD
+Add a reference to Game
+On each key event, call game.update(dt) (where dt could be a fixed timestep or time since last tick)
+In paintComponent, after drawing sprites, the main character position should reflect player position. But we need a way to link them.
+Hmm, the issue is linking Player position to PixelSprite rendering. Let me just give PixelSprite a setPosition() and have Game.update() receive a reference to the sprite to update, OR have the main character sprite's draw method use player's coordinates.
+Actually the simplest: just add setPosition to PixelSprite, and in Game.update() have the game know about the player's sprite. OR, have the game pass player x,y to GamePanel, and GamePanel uses it when drawing.
+Let me try yet another approach. Since paintComponent already calls s.getX() and s.getY(), I just need PixelSprite's x,y to be synced with Player's x,y. So in GamePanel's paintComponent, before drawing, I update the player sprite's position from game.getPlayer().getX()/getY().
+OK let me just go with this design:
+Player.java — Add setPosition(double x, double y) method. Keep existing movePlayer.
+PixelSprite.java — Add setPosition(double x, double y) method so its x,y can be updated externally.
+Game.java — Add update(Set<Integer> keys, double dt) or update(int xDir, int yDir, double dt). Compute direction from keys, call player.movePlayer(), return. Game also needs a reference to the main sprite so it can sync position. OR, Game just updates Player position, and the rendering layer syncs.
+Let me keep it minimal. I'll have Game.update() just update the Player, and then in paintComponent I'll sync player position to the sprite.
+Actually, looking at the problem again: "make GamePanel take in WASD input and Game use that to tell player.java where the player is"
+So the flow is: GamePanel captures input → tells Game → Game tells Player → Player updates position → rendering shows updated position.
+Let me implement:
+Game.java: Add update(double dt, boolean up, boolean down, boolean left, boolean right) — computes xChange, yChange, calls player.movePlayer(xChange, yChange, dt).
+GamePanel.java: Add KeyListener for WASD tracking. Store pressed keys. On key event, call game.update(dt) passing the current key states. Add Game reference. In paintComponent, sync player position to sprite.
+PixelSprite.java: Add setPosition(double x, double y).
+Main.java: Create Player, PixelSprite (for main char), Game. Pass Game to GamePanel.
+Let me think about the dt value. "runs one tick in every time there is a player input" — so we can use a fixed dt, like 1.0 (per tick). The player's baseSpeed is 1.0, so each tick moves 1 pixel. That's very slow. Let me make baseSpeed something reasonable like 5.0 or use dt = 1.0 but baseSpeed larger.
+Actually, the user said "sprint with WASD" — they want the main character to move. Let me use a fixed dt = 1.0 and set the initial baseSpeed to maybe 5.0. Or better yet, keep dt as something configurable and just pass 1.0 for now.
+Let me also consider: should I use KeyListener or Key Bindings? The existing code uses a Timer for repaint. KeyListener with focus is simpler and matches the existing code style.
+For the keysPressed set: On keyPressed, add the key code. On keyReleased, remove it. Then when a key event happens, compute the directions and call game.update().
+Let me now also think about the "sprites" list and how to identify the "player sprite". I could either:
+Make GamePanel aware of which sprite is the player sprite
+Or have Game.update() update the sprite position directly
+I think the cleanest is: have PixelSprite's draw method take x,y from the caller. Currently paintComponent does s.draw(g, s.getX(), s.getY(), ...). If I instead do playerSprite.draw(g, game.getPlayer().getX(), game.getPlayer().getY(), ...), that decouples things nicely without needing setPosition on PixelSprite.
+Actually even simpler: In paintComponent, just pass player.getX() and player.getY() for the player sprite. The PixelSprite.draw already accepts x,y parameters and updates its internal x,y from them.
+So I can modify paintComponent to draw the player sprite at the player's position, and other sprites at their own positions. But we need to identify which sprite is the player sprite.
+Hmm, or I could just have PixelSprite.setPosition(double, double) that sets x,y, and call that in paintComponent or in game.update().
+OK let me just go with: PixelSprite gets setPosition(x, y), and in Game.update() we sync the player's position to a mainCharSprite that Game holds. No wait, Game shouldn't hold sprites.
+Fine, let me just do: in GamePanel.paintComponent(), before drawing sprites, call playerSprite.setPosition(game.getPlayer().getX(), game.getPlayer().getY()).
+Design:
+GamePanel has: Game game, PixelSprite playerSprite (or just Sprite playerSprite), Set<Integer> keys
+GamePanel.paintComponent: sync player position to playerSprite, then draw all sprites
+GamePanel KeyListener: track keys, call game.update() on key event
+Game.update(): compute directions from booleans, call player.movePlayer()
+PixelSprite.setPosition(): set x, y
+Actually let me look at PixelSprite.draw again:
+public void draw(Graphics2D g, double xx, double yy, int frameW, int frameH) {
+    this.x = xx;
+    this.y = yy;
+    ...
+}
+It already accepts x,y as parameters. And paintComponent calls s.draw(g, s.getX(), s.getY(), ...). So if I just make PixelSprite's x,y match the player's, that works.
+I'll add setPosition to PixelSprite and use it.
+Let me code this up.
+For Game.update(dt), I'll have it take the key booleans directly:
+public void update(double dt, boolean up, boolean down, boolean left, boolean right) {
+    int xChange = (right ? 1 : 0) - (left ? 1 : 0);
+    int yChange = (down ? 1 : 0) - (up ? 1 : 0);
+    player.movePlayer(xChange, yChange, dt);
+}
+For GamePanel, on key press:
+@Override
+public void keyPressed(KeyEvent e) {
+    keys.add(e.getKeyCode());
+    game.update(1.0, keys.contains(VK_W), keys.contains(VK_S), keys.contains(VK_A), keys.contains(VK_D));
+    repaint();
+}
+@Override
+public void keyReleased(KeyEvent e) {
+    keys.remove(e.getKeyCode());
+    // No need to call update on release — the user said "on every input"
+    repaint();
+}
+For Main.java:
+Player player = new Player(200.0, 200.0);
+player.speedUp(5.0); // reasonable speed
+PixelSprite mainChar = new PixelSprite("assets/MainCharacter.png", 200, 200);
+Game game = new Game(player);
+GamePanel panel = new GamePanel(Color.decode("#2f7a30"), game, mainChar);
+panel.addSprite(mainChar);
+In GamePanel.paintComponent:
+protected void paintComponent(Graphics g) {
+    super.paintComponent(g);
+    // Sync player position to main character sprite
+    playerSprite.setPosition(game.getPlayer().getX(), game.getPlayer().getY());
+    for (Sprite s : sprites) {
+        s.draw((Graphics2D) g, s.getX(), s.getY(), getWidth(), getHeight());
+    }
+}
+Wait, playerSprite needs to be in sprites too so it gets drawn. Let me just pass it and also add it.
+Let me also think about whether update should only run if there's actual movement (non-zero direction). "runs one tick every time there is a player input" — yes, it runs on any key press. If the user presses a key but it doesn't correspond to WASD, we shouldn't update. Let me only trigger update on WASD keys.
+Let me also think about baseSpeed. Player has baseSpeed = 1.0 and movePlayer does xChange * baseSpeed * dt. With dt=1.0 and baseSpeed=1.0, each tick moves 1 pixel. That's very slow. I'll set baseSpeed to something like 5.0 in Main.java when creating the player.
+Actually the user might want to control that. Let me use a reasonable default. 5.0 seems fine.
+Let me finalize the implementation now. I'll create a todo list and implement.
+
+Deny: because if update(dt) only work on input then not inputing freeze the game. The change to player are acceptable. Pixelsprint will only be for paiting and visualizing non of the method or data in there will be used for ingame calculation so changes in there arent needed. 
+
+New Prompt : if game.update only run when key is press then player not pressing key pauss the game. Make it so the game by itself run update consistantly dont make it depended on system clock. The change to player are ok but make sure it work for negative so you can work backward. Pixelsprint will only be for paiting and visualizing non of the method or data in there will be used for ingame calculation for and where to paint will be sync up with player x y cordinate
+
+AI willingly ignores that the cordinate x y in player is supposed to be the center of the sprite and not the corner. This had to be fixed on my own by calculating a new corner for x/y as the center
+ 

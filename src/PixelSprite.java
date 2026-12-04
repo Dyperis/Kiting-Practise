@@ -14,13 +14,11 @@ import java.io.IOException;
 
 class PixelSprite implements Sprite {
 
-    // Basic tracker for animation loop
-    private int animationStep = 0;
     // x y coordinate
     private double x;
     private double y;
-    // Value to scale by
-    private int scale = 0;
+    // Fixed draw scale: every sprite is drawn at 2x its PNG size, regardless of window size
+    private static final int SCALE = 2;
     // Image to be rendered
     private BufferedImage image;
 
@@ -51,23 +49,29 @@ class PixelSprite implements Sprite {
         this.x = xx;
         this.y = yy;
 
-        // Calculate scale factor -> constant can be any value that works for your design
-        this.scale = frameW / 300;
 
-        // Resets animation loop -> you could also have it switch directions! Try out ideas and see what works.
-        if (this.animationStep > (3 * this.scale)) {
-            this.animationStep = 0;
-        }
+        // No self-driven bobbing/animation: the sprite is painted exactly at
+        // the position it is given (synced to the Player's x/y by the panel).
+        // Convert to int for draw image.
+        // DrawImage draw at the corner so x/y has to be changed to sprite corner to match with
+        // actual cordinate of the box
+        int width = image.getWidth() * SCALE;
+        int height = image.getHeight() * SCALE;
 
-        // Convert to int for draw image and apply animation on the y axis
-        int px = (int) x;
-        int py = (int) y - animationStep * scale;
+        int left = (int) Math.round(x - width / 2.0);
+        int top = (int) Math.round(y - height / 2.0);
 
-        // Draw the image at the x/y location. The image size is defined by width and height
-        g.drawImage(image, px, py, this.image.getWidth(), this.image.getHeight(), null);
+        //Draw the image at the correct location
+        g.drawImage(image, left, top, width, height, null);
 
-        // Increment the animation loop
-        this.animationStep += Math.max(1 * this.scale / 2, 1);
+    }
+
+    // Sets the location where this sprite is painted.
+    // Purely for visualization: the panel syncs this with the Player's
+    // x/y coordinates. PixelSprite holds no game state used for logic.
+    public void setPosition(double x, double y) {
+        this.x = x;
+        this.y = y;
     }
 
     // Method to get x value for draw
