@@ -1,0 +1,65 @@
+# Draft Decisions (pick which ones go into DECISIONS.md)
+
+## Design Decisions
+
+### Game loop runs on a timer, not on key presses (Step 2)
+- **Decision:** A Swing `Timer` in `GamePanel` calls `game.update(dt)` and then `repaint()` every tick, whether or not a key is held. Key events only set held-key flags.
+- **Why:** The AI's first plan called `update` once per key press (it took this from my own first prompt). I rejected it: with no input the whole game would freeze (enemies, projectiles and boost timers would stop), `dt` would have no meaning, and movement speed would depend on the OS key-repeat rate.
+
+### Fixed timestep of 16 ms (Steps 2-3)
+- **Decision:** `TICK_MS = 16` (about 60 FPS) and `DT = TICK_MS / 1000.0`. Every update advances the game by exactly `DT`; real elapsed time is not measured.
+- **Why:** Predictable and easy to test (a test can call `update(DT)` a known number of times). Started at the starter's 64 ms, but at 250 px/s that is a 16 px jump per frame, which looked choppy.
+- **Trade-off:** If the computer can't keep up, the game slows down instead of catching up. Considered 1 ms ticks and rejected them: the screen only refreshes about every 16.7 ms and Swing's Timer can't keep that pace.
+
+### Speeds are in pixels per second
+- **Decision:** `baseSpeed = 250.0` px/s; movement is `speed * dt`.
+- **Why:** Keeps speeds independent of the tick rate, so changing `TICK_MS` doesn't change how fast things move. Every future speed (enemies, arrows, Ghost +30%) uses the same unit.
+
+### Player x/y is the center of the sprite
+- **Decision:** `Player` stores the center point. `PixelSprite.draw` converts it to the top-left corner (`x - width / 2`, `y - height / 2`) because `drawImage` draws from the corner.
+- **Why:** Hitboxes become symmetric around x/y, distances between entities are center to center, and aiming starts from the player's center.
+- **AI issue:** The AI drew the sprite with x/y as the corner even though `log.md` defines x/y as the center. Fixed by hand.
+
+### PixelSprite is rendering only, drawn at a fixed 2x scale
+- **Decision:** Nothing in `PixelSprite` is used for game logic. It only paints at the position it is given (synced from `Player`). `SCALE` is a constant 2 instead of `frameW / 300`.
+- **Why:** With a window-based scale, resizing the window would change the sprite's size but not its hitbox, and a window under 300 px would make the sprite disappear. Removed the starter's bobbing animation by hand; walk cycles come in Step 12.
+
+### WASD and MOUSE control are separate modes (Step 3)
+- **Decision:** Buttons at the bottom switch between WASD and MOUSE. In MOUSE mode WASD is ignored and vice versa. Switching modes clears any click target.
+- **Why:** Keeps the two schemes from fighting over the player, and a stale click can't keep moving the player after switching.
+
+### Click-to-move goes in a straight line, snapping within 0.5 px (Step 3)
+- **Decision:** `Player.moveTowards` moves toward the clicked point at `baseSpeed`, never overshoots (the last step is clamped to the remaining distance), and snaps to the target once within `ARRIVAL_EPS = 0.5` px.
+- **Why:** The epsilon prevents dividing by zero when the player is exactly on the target and stops tiny floating-point moves that never end. 0.5 px is below what the screen can show because drawing rounds to whole pixels.
+- **AI issue:** The AI used `ARRIVAL_EPS` and described it in a comment but never declared it, so the code didn't compile. Added it by hand.
+
+
+### Aiming moved to Step 7
+- **Decision:** Step 3 only uses the click coordinates for movement. Aiming with the mouse moves to Step 7 (attacks).
+- **Why:** Aiming only matters once there are arrows, and those need hitboxes and terrain first.
+
+### Steps reordered
+- **Decision:** The map moved from Step 1 into the collision step (Step 4). Hitboxes (Step 6) now come before attacks (Step 7).
+- **Why:** Arrows need hitboxes to hit anything, and Step 1 was only really "the player renders."
+
+### 32 px tiles with a 64 px player (Step 4)
+- **Decision:** The map is a grid of `TileType` (GROUND, WALL, RIVER, BUSH) with `TILE_SIZE = 32`. Sprites are 32x32 PNGs drawn at 2x, so the player is 64x64 and covers a 2x2 block of tiles.
+- **Why:** A 25 x 17 grid gives enough room to kite, and the characters stay big on screen.
+- **Alternatives considered:** 64 px tiles (player = 1 tile, but only about 12 x 8 tiles, too cramped). 32 px tiles with sprites at 1x (simplest pathfinding, but small characters). Pixel-sized walls (rejected: about 450,000 cells makes pathfinding and collision slow, maps can't be written by hand, and the player's size still has to be checked).
+- **Consequences:**
+  - Corridors and gaps in every level must be at least 2 tiles wide.
+  - Pathfinding still has to check the player's whole 2x2 body at each step, because a path can run right next to a wall even in a wide corridor.
+
+### Pathfinding will use A* (after Step 4)
+- **Decision:** A* on the tile grid, built after wall collision works. The same search will be reused by the enemies.
+- **Why:** A* supports different costs per tile, so rivers can cost more than ground. BFS can't do that.
+- **Note:** A* by itself does not handle the player's size; that comes from the "can the 2x2 body stand here?" check on each neighbor.
+
+## Open Decisions
+- 4-direction or 8-direction pathfinding (sets the heuristic: Manhattan vs octile), and whether diagonals may cut wall corners.
+- How much a river tile costs in A*, matched to how much rivers slow the player.
+- Body-size check during the search vs. a precomputed grid with walls inflated.
+- WASD diagonal movement is about 1.41x faster than straight movement. Keep it or normalize it?
+- Bush rule: does "you can't hit them" mean the player can't attack from a bush, or arrows can't hit enemies standing in one?
+
+Own Hitbox class instead of Rectangle2D.Double: controls whether touching edges count as overlap, and adds the tile-range method that wall collision needs

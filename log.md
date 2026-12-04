@@ -209,4 +209,52 @@ The Fix:
         Font base = button.getFont();
         button.setFont(active ? base.deriveFont(Font.BOLD)
                 : base.deriveFont(Font.PLAIN));
+    }
    
+Prompt: Build GameMap, which is a grid. Each grid is a TileType. Then make a draw method to switch tiles into the type needed. Dont change any other class yet
+
+/**
+     * Paints the whole grid. Iterates every cell and, using a switch on the
+     * cell's TileType, fills its square with the matching color. Drawing starts
+     * at (originX, originY) so the map can be offset within its panel.
+     */
+    public void draw(Graphics2D g, int originX, int originY) {
+        Color original = g.getColor();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                // Pixel corner of this tile on screen.
+                int x = originX + c * TILE_SIZE;
+                int y = originY + r * TILE_SIZE;
+                // Pick the visual for this tile by switching on its type.
+                switch (tiles[r][c]) {
+                    case RIVER:
+                        g.setColor(new Color(52, 120, 190)); // water blue
+                        break;
+                    case WALL:
+                        g.setColor(new Color(70, 70, 78));   // stone gray
+                        break;
+                    case BUSH:
+                        g.setColor(new Color(28, 92, 40));   // dense green
+                        break;
+                    case GROUND:
+                    default:
+                        g.setColor(new Color(60, 140, 70));  // open grass
+                        break;
+                }
+                g.fillRect(x, y, TILE_SIZE, TILE_SIZE);
+            }
+        }
+        // Restore the caller's color so painting elsewhere is unaffected.
+        g.setColor(original);
+    }
+    // Convenience: draw anchored at the top-left of the canvas.
+    public void draw(Graphics2D g) {
+        draw(g, 0, 0);
+    }
+
+This additions is extra and got removed, I should have specify that draw in still in GamePanel but instead will be done later.
+
+Create Hitbox.java: center x/y plus width/height, with left/right/top/bottom and overlaps(Hitbox other). Touching edges do NOT count as overlapping. Also a method that returns which tile rows/cols the box covers, given a tile size; a box whose edge lands exactly on a tile boundary must not include the next tile. No Swing imports. Don't change any other class. Make the tests in HitboxTest.java pass and don't edit the tests.
+
+Both Hitbox and HitBoxTest are done
+

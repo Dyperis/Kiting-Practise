@@ -1,0 +1,88 @@
+/**
+ * GameMap class
+ * Holds the world as a 2D grid where every cell is a {@link TileType}. This
+ * class is purely the map's data model: the grid shape, the tile stored in
+ * each cell, and the pixel size of a tile. Actual rendering of those tiles
+ * (turning each TileType into a color/shape) lives in the GamePanel's draw
+ * code, which switches on the TileType.
+ *
+ * @author Purdue CS
+ * @version December 4, 2026
+ */
+public class GameMap {
+    // Edge length, in pixels, of a single square tile on screen.
+    public static final int TILE_SIZE = 32;
+
+    // The grid: tiles[row][col], each entry is one TileType.
+    private final TileType[][] tiles;
+    // Cached dimensions so drawing/lookups don't repeatedly walk the array.
+    private final int rows;
+    private final int cols;
+
+    /**
+     * Builds a map from an existing grid of tiles. The grid defines both the
+     * shape (rows x cols) and the content (which TileType lives in each cell).
+     */
+    public GameMap(TileType[][] tiles) {
+        this.tiles = tiles;
+        this.rows = tiles.length;
+        // Guard against a zero-width grid before reading row 0.
+        this.cols = rows > 0 ? tiles[0].length : 0;
+    }
+
+    /**
+     * Creates an empty rows x cols grid filled entirely with {@link TileType#GROUND}.
+     * Handy for starting a level from a blank field before stamping features in.
+     */
+    public GameMap(int rows, int cols) {
+        this.tiles = new TileType[rows][cols];
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                this.tiles[r][c] = TileType.GROUND;
+            }
+        }
+        this.rows = rows;
+        this.cols = cols;
+    }
+
+    // Number of tile rows in the grid.
+    public int getRows() {
+        return rows;
+    }
+
+    // Number of tile columns in the grid.
+    public int getCols() {
+        return cols;
+    }
+
+    // Pixel edge length of one tile.
+    public int getTileSize() {
+        return TILE_SIZE;
+    }
+
+    // Total on-screen width of the map in pixels.
+    public int getWidth() {
+        return cols * TILE_SIZE;
+    }
+
+    // Total on-screen height of the map in pixels.
+    public int getHeight() {
+        return rows * TILE_SIZE;
+    }
+
+    // Reads the tile type at a grid position. Callers passing live coordinates
+    // should guard with inBounds(...) first.
+    public TileType getTile(int row, int col) {
+        return tiles[row][col];
+    }
+
+    // Overwrites the tile at a grid position.
+    public void setTile(int row, int col, TileType type) {
+        tiles[row][col] = type;
+    }
+
+    // True when (row, col) is a valid index into the grid.
+    public boolean inBounds(int row, int col) {
+        return row >= 0 && row < rows && col >= 0 && col < cols;
+    }
+}

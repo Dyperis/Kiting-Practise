@@ -9,6 +9,31 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-04 — GameMap grid + tile rendering in GamePanel
+
+Built the tile grid model and wired its rendering into the panel. Changes:
+
+- **`src/GameMap.java`** — Turned it into the world's grid/data model: a
+  `TileType[][] tiles` (row × col) with two constructors (build from an
+  existing grid, or allocate an all-`GROUND` grid by size), a shared
+  `TILE_SIZE` constant, and accessors (`getRows/getCols/getTileSize/
+  getWidth/getHeight`, `getTile`, `setTile`, `inBounds`). No drawing logic
+  lives here — per the requested split, GameMap only holds the grid.
+
+- **`src/GamePanel.java`** — Added a `GameMap gameMap` field with a
+  `setGameMap(...)` setter and a private `drawMap(Graphics2D)` that loops the
+  grid and **switches on each cell's `TileType`** to pick a color
+  (RIVER/WALL/BUSH/GROUND), filling that tile's square. `paintComponent`
+  now calls `drawMap(g2)` before painting sprites so terrain renders behind
+  them. `drawMap` is a no-op when no map is set, so the panel still works
+  standalone. No other classes were changed.
+
+**Build status:** `javac -d out src/*.java` compiles cleanly (`BUILD_OK`).
+Note: `Main` does not yet construct/assign a `GameMap`, so nothing extra is
+drawn until a map is set via `panel.setGameMap(...)`.
+
+---
+
 ## 2026-12-04 — Control-mode toggle (WASD vs MOUSE) + click-to-move
 
 Added a bottom on-screen toggle asking the player whether they want WASD or

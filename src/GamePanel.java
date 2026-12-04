@@ -29,6 +29,8 @@ class GamePanel extends JPanel {
     private final Game game;
     // The sprite that represents the player, kept in sync with Player x/y
     private PixelSprite playerSprite;
+    // The tile grid painted as the world background (may be null until set)
+    private GameMap gameMap;
 
     // Tracks which movement keys are currently held down (WASD)
     private boolean up;
@@ -152,6 +154,53 @@ class GamePanel extends JPanel {
         this.playerSprite = s;
     }
 
+    // Registers the tile grid to paint as the world background.
+    public void setGameMap(GameMap map) {
+        this.gameMap = map;
+    }
+
+    /*
+     * Paints the GameMap grid behind everything else. Loops every cell and,
+     * using a switch on the cell's TileType, fills its square with the color
+     * that represents that terrain. Tiles are axis-aligned squares of size
+     * GameMap.getTileSize() starting at the panel's top-left. If no map has
+     * been set, this does nothing so the panel still works stand-alone.
+     */
+    private void drawMap(Graphics2D g2) {
+        if (gameMap == null) {
+            return;
+        }
+        Color original = g2.getColor();
+        int tileSize = gameMap.getTileSize();
+        for (int r = 0; r < gameMap.getRows(); r++) {
+            for (int c = 0; c < gameMap.getCols(); c++) {
+                // Pixel corner of this tile on screen.
+                int x = c * tileSize;
+                int y = r * tileSize;
+
+                // Pick the visual for this tile by switching on its type.
+                switch (gameMap.getTile(r, c)) {
+                    case RIVER:
+                        g2.setColor(new Color(52, 120, 190)); // water blue
+                        break;
+                    case WALL:
+                        g2.setColor(new Color(70, 70, 78));   // stone gray
+                        break;
+                    case BUSH:
+                        g2.setColor(new Color(28, 92, 40));   // dense green
+                        break;
+                    case GROUND:
+                    default:
+                        g2.setColor(new Color(60, 140, 70));  // open grass
+                        break;
+                }
+                g2.fillRect(x, y, tileSize, tileSize);
+            }
+        }
+        // Restore the caller's color so painting sprites is unaffected.
+        g2.setColor(original);
+    }
+
     // Translate the held-key flags into a -1/0/1 x delta.
     // Negative moves left (backward), positive moves right.
     private int xChange() {
@@ -199,6 +248,8 @@ class GamePanel extends JPanel {
         // This super call is required!
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
+        // Paint the tile grid first so sprites render on top of the terrain.
+        drawMap(g2);
         // Loop through sprites and call draw on each
         for (Sprite s : sprites) {
             s.draw(g2, s.getX(), s.getY(), getWidth(), getHeight());
