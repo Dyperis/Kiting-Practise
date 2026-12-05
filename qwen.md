@@ -9,6 +9,43 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-04 — Hitbox primitive + Player collision box + debug overlay
+
+Added an axis-aligned collision primitive and wired it to the player. Changes:
+
+- **`src/Hitbox.java`** (new) — AABB described by center (`centerX/centerY`)
+  and full size (`width/height`). Exposes `left/right/top/bottom` derived from
+  center ± half-extents, `overlaps(Hitbox)` using **strict** inequalities so
+  boxes that merely touch on an edge or corner do NOT overlap, and tile-coverage
+  helpers `firstCol/lastCol/firstRow/lastRow` plus `tileCols(int)/tileRows(int)`
+  (`floor(left/tile)` .. `ceil(right/tile)-1`, etc.) so an edge landing exactly
+  on a tile boundary does NOT include the neighboring tile. `setCenter(x,y)`
+  moves the box without changing its size; the center fields are mutable and
+  width/height are final. No Swing/AWT imports — pure geometry so it is testable
+  headless.
+
+- **`src/HitboxTest.java`** (new, then supplied as the authoritative JUnit 5
+  spec by the user) — Left unchanged per instructions. It is JUnit Jupiter and
+  pins the API/behaviors above. Run via the downloaded
+  `junit-platform-console-standalone` jar in `lib/` (already covered by
+  `.gitignore`'s `*.jar`). **All 10 tests pass.**
+
+- **`src/Player.java`** — Gave the player a `Hitbox` sized to the rendered
+  sprite footprint (64×64, since `MainCharacter.png` is 32×32 at `SCALE = 2`).
+  Added `getHitbox()` and a private `updateHitbox()` that re-centers the box on
+  the current `x/y`; called at the end of `movePlayer(...)` and every return
+  path of `moveTowards(...)`. Only the center moves; width/height stay fixed.
+
+- **`src/GamePanel.java`** — Added a debug overlay: `drawDebugHitbox(Graphics2D)`
+  called at the end of `paintComponent` draws a translucent red outline of the
+  player's hitbox plus a center crosshair, on top of sprites/map, so the
+  collision extent is visible while the character moves.
+
+**Build status:** `javac -cp lib/junit-platform-console-standalone.jar -d out src/*.java`
+compiles the whole project cleanly; the JUnit console reports 10/10 passing.
+
+---
+
 ## 2026-12-04 — GameMap grid + tile rendering in GamePanel
 
 Built the tile grid model and wired its rendering into the panel. Changes:

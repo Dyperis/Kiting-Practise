@@ -4,10 +4,18 @@ public class Player {
     private Double baseSpeed;
     private static final double ARRIVAL_EPS = 0.5;
 
+    // The player's collision box. Its size is fixed to the rendered sprite
+    // footprint (64x64); only its center moves as the player relocates. It is
+    // refreshed from x/y at the end of every movement method via updateHitbox.
+    private static final double HITBOX_W = 24.0;
+    private static final double HITBOX_H = 30.0;
+    private Hitbox hitbox;
+
     public Player(Double x, Double y){
         this.x = x;
         this.y = y;
         this.baseSpeed = 250.0;
+        this.hitbox = new Hitbox(x, y, HITBOX_W, HITBOX_H);
     }
     
     //Getters
@@ -20,6 +28,9 @@ public class Player {
     public Double getY(){
         return this.y;
     }
+    public Hitbox getHitbox(){
+        return this.hitbox;
+    }
 
     //Setters
     public void speedUp(double speed) {
@@ -30,6 +41,16 @@ public class Player {
     public void movePlayer(int xChange, int yChange, double dt) {
         this.x += xChange * this.baseSpeed * dt;
         this.y += yChange * this.baseSpeed * dt;
+        updateHitbox();
+    }
+
+    /*
+     * Re-centers the collision box on the player's current (x, y). Width and
+     * height are unchanged; only the center tracks the sprite. Called at the
+     * end of every movement method so the hitbox never lags behind x/y.
+     */
+    private void updateHitbox() {
+        this.hitbox.setCenter(this.x, this.y);
     }
 
     /*
@@ -48,6 +69,7 @@ public class Player {
         if (dist <= ARRIVAL_EPS) {
             this.x = targetX;
             this.y = targetY;
+            updateHitbox();
             return false;
         }
         // Travel the smaller of (step length) and (remaining distance) so we
@@ -58,6 +80,7 @@ public class Player {
         }
         this.x += (dx / dist) * step;
         this.y += (dy / dist) * step;
+        updateHitbox();
         return true;
     }
 

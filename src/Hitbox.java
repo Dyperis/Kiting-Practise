@@ -14,9 +14,11 @@
  * @version December 4, 2026
  */
 public class Hitbox {
-    // Center of the box and its full edge lengths (all in pixels).
-    private final double centerX;
-    private final double centerY;
+    // Center of the box and its full edge lengths (all in pixels). The center
+    // is mutable so the box can follow a moving entity; width/height stay
+    // fixed after construction (movement only ever changes the center).
+    private double centerX;
+    private double centerY;
     private final double width;
     private final double height;
 
@@ -46,6 +48,16 @@ public class Hitbox {
 
     public double getHeight() {
         return height;
+    }
+
+    /**
+     * Moves the box to a new center without changing its size. This is the
+     * only mutation during movement: an entity keeps its width/height and
+     * just relocates, so callers update the center each tick.
+     */
+    public void setCenter(double newCenterX, double newCenterY) {
+        this.centerX = newCenterX;
+        this.centerY = newCenterY;
     }
 
     // --- Edges -------------------------------------------------------------

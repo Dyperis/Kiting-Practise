@@ -42,13 +42,25 @@
 - **Decision:** The map moved from Step 1 into the collision step (Step 4). Hitboxes (Step 6) now come before attacks (Step 7).
 - **Why:** Arrows need hitboxes to hit anything, and Step 1 was only really "the player renders."
 
-### 32 px tiles with a 64 px player (Step 4)
-- **Decision:** The map is a grid of `TileType` (GROUND, WALL, RIVER, BUSH) with `TILE_SIZE = 32`. Sprites are 32x32 PNGs drawn at 2x, so the player is 64x64 and covers a 2x2 block of tiles.
-- **Why:** A 25 x 17 grid gives enough room to kite, and the characters stay big on screen.
-- **Alternatives considered:** 64 px tiles (player = 1 tile, but only about 12 x 8 tiles, too cramped). 32 px tiles with sprites at 1x (simplest pathfinding, but small characters). Pixel-sized walls (rejected: about 450,000 cells makes pathfinding and collision slow, maps can't be written by hand, and the player's size still has to be checked).
+### 32 px tiles, 64 px sprites, 24x30 px hitbox (Step 4)
+- **Decision:** The map is a grid of `TileType` (GROUND, WALL, RIVER, BUSH) with `TILE_SIZE = 32`, 25 x 17 tiles. Sprites are 32x32 PNGs drawn at 2x, so the player is drawn at 64x64. The player's hitbox is 24x30, centered on the sprite, and covers only the torso.
+- **Why:**
+  - 25 x 17 tiles fills the 800 px wide window (800 / 32 = 25) and leaves room at the bottom for the WASD/MOUSE toggle. That is enough space to kite, and the characters stay big on screen.
+  - The hitbox is smaller than one tile in both directions, so the player fits through 1-tile gaps. The height is 30 instead of 32 to leave a little clearance.
+  - A hitbox smaller than the art makes dodging feel fair: a near miss on the bow or ears doesn't count as a hit.
+- **Alternatives considered:**
+  - 64 px tiles (player = 1 tile, but only about 12 x 9 tiles, too cramped).
+  - 32 px tiles with sprites at 1x (simplest pathfinding, but small characters).
+  - Pixel-sized walls (rejected: about 480,000 cells for an 800x600 window makes pathfinding and collision slow, and maps can't be written by hand).
+  - 64x64 hitbox (the whole image, transparent border included): too big to move through the map and unfair to dodge.
+  - About 42x54 hitbox (matching the visible art): too tall for 1-tile gaps.
 - **Consequences:**
-  - Corridors and gaps in every level must be at least 2 tiles wide.
-  - Pathfinding still has to check the player's whole 2x2 body at each step, because a path can run right next to a wall even in a wide corridor.
+  - Corridors and gaps in every level must be at least 1 tile wide.
+  - Even though the hitbox is smaller than a tile, it can touch up to 2x2 tiles when it crosses a tile boundary. Collision has to check every tile from `tileRows`/`tileCols`, not just the tile at the player's center.
+  - Enemy pathfinding has to check the enemy's whole hitbox at each step, because a path can run right next to a wall even in a wide corridor.
+  - Hits on the ears, bow or arrow tips don't count, on purpose.
+  - The hitbox is centered on the sprite. Moving it toward the feet later would need a y-offset in `updateHitbox`.
+
 
 ### Pathfinding will use A* (after Step 4)
 - **Decision:** A* on the tile grid, built after wall collision works. The same search will be reused by the enemies.

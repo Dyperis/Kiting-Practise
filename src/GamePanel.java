@@ -259,6 +259,37 @@ class GamePanel extends JPanel {
         if (game.getMode() == Game.ControlMode.MOUSE && game.isHasTarget()) {
             drawMouseGuide(g2);
         }
+        // Debug: outline the player's collision box on top of everything.
+        drawDebugHitbox(g2);
+    }
+
+    /*
+     * Paints a debug outline of the player's hitbox so its exact extent is
+     * visible on screen. Reads the box directly from the Player (which keeps
+     * it centered on x/y each tick), so the rectangle always matches where
+     * collision would actually register. Does nothing if there is no player
+     * or no hitbox yet.
+     */
+    private void drawDebugHitbox(Graphics2D g2) {
+        Player p = game.getPlayer();
+        if (p == null || p.getHitbox() == null) {
+            return;
+        }
+        Hitbox hb = p.getHitbox();
+        int x = (int) Math.round(hb.left());
+        int y = (int) Math.round(hb.top());
+        int w = (int) Math.round(hb.getWidth());
+        int h = (int) Math.round(hb.getHeight());
+
+        Color original = g2.getColor();
+        g2.setColor(new Color(255, 0, 0, 220));
+        g2.drawRect(x, y, w, h);
+        // Crosshair at the center to make the anchor point obvious.
+        int cx = (int) Math.round(hb.getCenterX());
+        int cy = (int) Math.round(hb.getCenterY());
+        g2.drawLine(cx - 4, cy, cx + 4, cy);
+        g2.drawLine(cx, cy - 4, cx, cy + 4);
+        g2.setColor(original);
     }
 
     // Draws a line from the player's center to the move target plus a marker
