@@ -9,6 +9,71 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-05 — A* pathfinding on the tile grid
+
+Added a standalone A* pathfinder over the `GameMap` tile grid so enemies can
+plan routes without being implemented yet. The user subsequently expanded it
+(derived from a research-paper reference) into a multi-tile, footprint-aware
+pathfinder with both a tile-coordinate API and a pixel/`Hitbox` API. This entry
+documents the **current** contents of [`src/Pathfinder.java`](src/Pathfinder.java:1);
+do not assume the older 1x1-only shape.
+
+- **`src/Pathfinder.java`** (new) — Self-contained class, no gameplay/entity
+  code touched.
+
+  Public surface:
+
+  - `public static double tileCost(TileType t)` — single source of terrain cost:
+    GROUND 1, BUSH 1, RIVER 2, WALL `+infinity`.
+
+  - `public static List<int[]> findPath(GameMap, startRow, startCol, goalRow,
+    goalCol)` — tile-coordinate API. Returns the path start → goal (both
+    endpoints included) as `{row, col}` arrays on a **1×1** tile basis. Single
+    `[start]` when start == goal; **empty list** (never null) when either
+    endpoint is out of bounds / a `WALL`, or when the goal is unreachable.
+
+  - `public static List<Point2D.Double> findPath(GameMap, Hitbox actor,
+    double goalX, double goalY)` — pixel/`Hitbox` API for a moving actor with a
+    rectangular footprint. Returns world-pixel centers to follow in order
+    (start at index 1; index 0 is the actor's current center, included for
+    convenience). The footprint's row/col spans are derived from the actor's
+    width/height divided by `GameMap.getTileSize()`; the actor's current center
+    and `(goalX, goalY)` are snapped to the nearest "anchor" tile via
+    `nearestAnchor(...)`, so any multi-tile actor's aligned footprint always
+    contains the box's real location. If the start or goal footprint already
+    overlaps the map edge, or either footprint is not `fitsOnMap`, or the goal
+    is unreachable, an empty list is returned (never null). When the tile
+    search collapses to a single tile AND the straight segment between the
+    actor's box and the goal box is clear (`clearBetweenBoxes`), the returned
+    list is `[current, goal]`; otherwise every tile in the path is emitted as a
+    waypoint via `addWaypoint` (which skips duplicates) at the box-centered
+    pixel `(col + colsWide/2) * tileSize, (row + rowsTall/2) * tileSize`, then
+    the goal pixel is appended.
+
+  Internals:
+
+  - 8-connected grid; straight step cost 1, diagonal `sqrt(2)`, **no corner
+    cutting** — a diagonal is rejected unless both orthogonal "side" footprints
+    also satisfy `canStandAt` (which checks the whole footprint rectangle via
+    `clearTiles`). Entering a footprint costs `step * tileCost(terrain under
+    footprint center)`.
+  - Octile heuristic `(dx+dy)+(sqrt(2)-2)*min(dx,dy)`; `PriorityQueue` ordered
+    on `f = g + h`; `gCost[][]` seeded to `+infinity`; `closed[][]` set (popped
+    nodes already closed are skipped); flat `cameFrom` indexed by `row*cols+col`
+    that rebuilds the path from the goal then `Collections.reverse`-es it.
+  - Directions live in parallel `dRow`/`dCol` arrays.
+  - Helper methods to be aware of: `nearestAnchor`, `addWaypoint`, `fitsOnMap`,
+    `clearBetweenBoxes`, `clearTiles`, `canStandAt`, and the internal
+    `findTilePath(map, sr, sc, gr, gc, rowsTall, colsWide)` — the tile
+    `findPath` overload simply forwards with `(1, 1)` spans.
+  - Loop style note: a couple of loops currently use for-each (e.g.
+    `for (double[] row : gCost)` and `for (int[] tile : tiles)`); the rest are
+    indexed.
+
+**Build status:** compiles cleanly against `GameMap`/`TileType`/`Hitbox`.
+
+---
+
 ## 2026-12-05 — River slows the player to half speed
 
 Added terrain speed: standing in a `RIVER` tile halves the player's effective
