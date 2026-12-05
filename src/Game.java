@@ -5,11 +5,13 @@ public class Game {
     }
 
     private Player player;
+    // The world whose solid tiles (TileType.WALL) block movement. Game owns the
+    // collision rule: after the player moves, if its hitbox overlaps a wall
+    // tile the move is undone. Null means free movement with no collision.
+    private GameMap map;
     // private int level;
-    // private Map map;
     // private Projectile projectile;
     // private String status;
-    // private 
 
     // Current steering scheme (defaults to keyboard so behavior is unchanged).
     private ControlMode mode = ControlMode.WASD;
@@ -20,6 +22,12 @@ public class Game {
 
     public Game(Player player) {
         this.player = player;
+    }
+
+    // Builds a game whose movement is bounded by a tile map's solid cells.
+    public Game(Player player, GameMap map) {
+        this.player = player;
+        this.map = map;
     }
 
     public Player getPlayer() {
@@ -62,22 +70,51 @@ public class Game {
      * Called continuously by the GamePanel timer (not tied to key presses),
      * so the game never pauses when the player is idle.
      *
-     * In WASD mode, xChange/yChange (-1/0/1) drive the player and no mouse
-     * target is used. In MOUSE mode, the player heads in a straight line
-     * toward the last clicked point (no path finding); when it arrives, the
-     * target is cleared and the player stops until the next click.
-     * Negative WASD values move the player backward (left/up).
+     * The player performs its own movement; Game adds the collision rule. After
+     * a move is applied, we ask the map whether the player's hitbox now overlaps
+     * any solid (WALL) tile (GameMap.collidesWithSolid, which uses
+     * Hitbox.overlaps against each wall tile's hitbox). If it does, that
+     * movement is rolled back, so the player can't move into or through walls.
      */
     public void update(double dt, int xChange, int yChange) {
+        // Effective speed = baseSpeed * terrain factor. The factor is chosen
+        // every frame from the single tile under the player's CENTER: standing
+        // in a RIVER halves speed (0.5), any other tile is full speed (1.0).
+        // baseSpeed itself is never altered here, so leaving the river restores
+        // full speed automatically on the next frame (no "exit river" logic).
+        double factor = 1.0;
+        if (map != null) {
+            int tile = map.getTileSize();
+            int row = (int) Math.floor(player.getY() / tile);
+            int col = (int) Math.floor(player.getX() / tile);
+            if (map.inBounds(row, col)
+                    && map.getTile(row, col) == TileType.RIVER) {
+                factor = 0.5;
+            }
+        }
+        // Scaling the timestep scales the per-frame move (baseSpeed * moveDt)
+        // by the terrain factor without changing baseSpeed.
+        double moveDt = dt * factor;
+
         if (mode == ControlMode.MOUSE) {
             if (hasTarget) {
-                boolean moving = player.moveTowards(targetX, targetY, dt);
+                double startX = player.getX();
+                double startY = player.getY();
+                boolean moving = player.moveTowards(targetX, targetY, moveDt);
+                // Undo the move if it pushed the player into a wall.
+                if (map != null && map.collidesWithSolid(player.getHitbox())) {
+                    player.moveTowards(startX, startY, moveDt);
+                }
                 if (!moving) {
                     hasTarget = false;
                 }
             }
         } else {
-            player.movePlayer(xChange, yChange, dt);
+            player.movePlayer(xChange, yChange, moveDt);
+            // Undo the move if it pushed the player into a wall.
+            if (map != null && map.collidesWithSolid(player.getHitbox())) {
+                player.movePlayer(-xChange, -yChange, moveDt);
+            }
         }
     }
 

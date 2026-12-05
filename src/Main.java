@@ -31,9 +31,11 @@ public class Main {
             // Build the world from the first text map, then create the player
             // spawning at the center of that map (in pixels). The game
             // advances the player; the panel just paints.
-            GameMap map = GameMap.fromText(Maps.MAP_01);
+            GameMap map = GameMap.fromText(Maps.MAP_02);
             Player player = new Player(map.getWidth() / 2.0, map.getHeight() / 2.0);
-            Game game = new Game(player);
+            // Game is given the map so it owns wall-collision: it stops the
+            // player from moving into solid tiles.
+            Game game = new Game(player, map);
 
             // Initialize GamePanel to be a dark green, giving it the game so
             // it can run the loop and forward WASD input to the player.

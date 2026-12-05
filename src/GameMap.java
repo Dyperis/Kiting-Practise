@@ -87,6 +87,43 @@ public class GameMap {
     }
 
     /*
+     * Returns a Hitbox that exactly covers the square tile at (row, col): a
+     * TILE_SIZE x TILE_SIZE box whose center sits at the middle of that cell's
+     * pixel region (col * TILE + TILE/2, row * TILE + TILE/2). This lets a
+     * caller test an entity's hitbox against a specific tile's footprint.
+     */
+    public Hitbox getTileHitbox(int row, int col) {
+        double cx = col * TILE_SIZE + TILE_SIZE / 2.0;
+        double cy = row * TILE_SIZE + TILE_SIZE / 2.0;
+        return new Hitbox(cx, cy, TILE_SIZE, TILE_SIZE);
+    }
+
+    /*
+     * True when the given entity box overlaps any solid tile (see
+     * TileType.isSolid). Only cells inside the grid are examined, so a box that
+     * pokes past the map edge is not reported as colliding here; callers that
+     * also want to keep entities on-map clamp their position separately.
+     */
+    public boolean collidesWithSolid(Hitbox box) {
+        int firstC = Math.max(0, box.firstCol(TILE_SIZE));
+        int lastC = Math.min(cols - 1, box.lastCol(TILE_SIZE));
+        int firstR = Math.max(0, box.firstRow(TILE_SIZE));
+        int lastR = Math.min(rows - 1, box.lastRow(TILE_SIZE));
+        for (int r = firstR; r <= lastR; r++) {
+            for (int c = firstC; c <= lastC; c++) {
+                // Skip open terrain quickly; only solid cells need a real test.
+                if (!tiles[r][c].isSolid()) {
+                    continue;
+                }
+                if (box.overlaps(getTileHitbox(r, c))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /*
      * Builds a map from text rows: each String is one row and each character
      * is one tile ('.' = GROUND, '#' = WALL, '~' = RIVER, 'B' = BUSH). Every
      * row must be the same length, otherwise the grid would not be rectangular.

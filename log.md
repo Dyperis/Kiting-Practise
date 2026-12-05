@@ -282,11 +282,48 @@ Do:
 Don't change anything else yet.
 
 Result: 
-Read existing GameMap, Main, TileType, GamePanel sources
 Add text-loading method to GameMap.java
 Create src/Maps.java with the first map as a String array
 Wire map building and center spawn into Main.java
-Compile to verify
-Update qwen.md changelog
 
-The AI did not center the map with the window. Instead it center the map with the sprite. The result ended up as a small box in the corner of the window.
+The AI did not center the map with the window. Instead it center the map with the sprite. The result ended up as a small box in the corner of the window. This however was fixed by me making a bigger maps. The bug does mean that you cant have small map in this game but i dont want this game to have small map so the issues will remain unfixed. 
+
+Step 4: Building Wall
+Build collesion check for player. Add a feature to tiletype WALL that if a tile is a wall then the tile hitbox would not allow for passing through, Then in player movement add a check so player cant move into or through tile that is type WALL
+
+Qwen added map to players as a field but the collesion checking should not be done here. Game should hold all the rules and check and if hitbox collide block movement.
+
+Dont add map to players as a field. The collesion checking should not be done here. Game should hold all the rules and check and if hitbox collide block movement.
+
+use the overlap function already exist in hitbox.java. The rest of the changes is ok
+
+AI create a new overlap function in Game.java, rendering the overlap function in old hitbox useless. I wanted Game to hold the game rules, while other class control the object. AI also move the movement function over to Game.java while I wanted it to check for overlap before calling it. After a while of it keep making new methods that is already made the next prompt reset the changes and then tell it what to do. 
+
+Do: Revert all changes make to players.
+The movement being in player is fine. I want Game.java to check for the tile the player is moving to if it is type WALL then stop the movement of that. We already have collide and the tile hitbox to know when the player hit the wall. 
+Dont: Shift or create random function that I did not ask for. Or make new functions
+
+On river tile, slow player down by half. Effective speed = baseSpeed * factor. baseSpeed is NEVER changed by terrain
+(speedUp() is reserved for power boosts). There is no "leave river" code:
+the factor is recomputed every frame, so full speed returns automatically.
+Do: make Every frame, Game looks at the tile under the player's center and picks the factor from that tile alone: RIVER → 0.5, anything else → 1.0.
+baseSpeed is never changed by terrain.
+
+This works, tested by JUnit Test and eyes. 
+
+Add A* pathfinding on the tile grid. No enemy yet, just the pathfinder so I can test it.
+
+Do: make src/Pathfinder.java with public static List<int[]> findPath(GameMap map, int startRow, int startCol, int goalRow, int goalCol)
+- int[] = {row, col}, list goes start -> goal, both included
+- start == goal -> just [start]
+- start/goal out of bounds, a WALL, or unreachable -> empty list, never null
+- 8 directions, straight cost 1, diagonal cost sqrt(2)
+- no corner cutting: diagonal only if both side tiles are walkable
+- tile cost: GROUND 1, BUSH 1, RIVER 2, WALL not walkable. step cost * cost of tile you enter
+- heuristic = octile: (dx + dy) + (sqrt(2) - 2) * min(dx, dy)
+- PriorityQueue on f = g + h, gCost filled with infinity, closed[][], cameFrom. skip nodes already closed
+- rebuild path from goal back with cameFrom then reverse
+- public static double tileCost(TileType t) so costs live in one place
+- indexed for loops only, no for-each. directions in dRow/dCol arrays
+
+Don't: make an Enemy, touch Player/Game/GamePanel/Main/Hitbox/Maps/GameMap, edit tests, add any timing or per-frame stuff.

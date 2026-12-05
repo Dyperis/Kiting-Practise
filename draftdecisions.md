@@ -1,5 +1,13 @@
 # Draft Decisions (pick which ones go into DECISIONS.md)
 
+JUnit TODO
+- Hitbox: negative coords tileCols(32) -> {-1, 0}; zero-width box on boundary; setCenter moves edges, keeps size
+- GameMap.fromText: valid map loads; uneven rows throws; unknown char throws (check exact message); null/empty throws
+- GameMap.getTileAtPixel: river/ground lookup; negative coords -> null; past edge -> null
+- collidesWithSolid: open ground false; touching wall by 1px true; off the map edge
+- River: 125 px in river vs 250 on ground (dt = 1.0); speedUp(400) in river -> 200
+- Undo: blocked move restores exact start position (WASD and MOUSE)
+
 ## Design Decisions
 
 ### Game loop runs on a timer, not on key presses (Step 2)

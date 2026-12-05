@@ -11,7 +11,7 @@ public class Player {
     private static final double HITBOX_H = 30.0;
     private Hitbox hitbox;
 
-    public Player(Double x, Double y){
+    public Player(Double x, Double y) {
         this.x = x;
         this.y = y;
         this.baseSpeed = 250.0;
@@ -19,16 +19,16 @@ public class Player {
     }
     
     //Getters
-    public Double getBaseSpeed(){
-        return  this.baseSpeed;
+    public Double getBaseSpeed() {
+        return this.baseSpeed;
     }
-    public Double getX(){
+    public Double getX() {
         return  this.x;
     }
-    public Double getY(){
+    public Double getY() {
         return this.y;
     }
-    public Hitbox getHitbox(){
+    public Hitbox getHitbox() {
         return this.hitbox;
     }
 

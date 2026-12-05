@@ -9,6 +9,61 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-05 — River slows the player to half speed
+
+Added terrain speed: standing in a `RIVER` tile halves the player's effective
+speed, with **no change to `baseSpeed`** (it stays reserved for `speedUp()`
+power boosts). Implemented entirely in `Game`; `Player` is untouched.
+
+- **`src/Game.java`** — At the top of `update(...)`, each frame picks a terrain
+  `factor` from the SINGLE tile under the player's CENTER
+  (`getTile((int)floor(y/TILE), (int)floor(x/TILE))`): `RIVER → 0.5`, anything
+  else → `1.0`. The per-frame step is then scaled by passing `moveDt = dt *
+  factor` into the existing `movePlayer`/`moveTowards` calls, so effective speed
+  = `baseSpeed * factor` while `baseSpeed` is never mutated. Because the factor
+  is recomputed every frame, full speed returns automatically once the player is
+  off the river — there is no "leave river" code. The wall-collision reversal
+  reuses the same `moveDt`, so a blocked move still cancels exactly.
+  Bounds-guarded via `map.inBounds`; out-of-map / no-map defaults to `1.0`.
+
+**Build status:** full `javac` (incl. JUnit) compiles cleanly and `JUnitTest`
+passes 11/11.
+
+---
+
+## 2026-12-05 — Player ↔ WALL collision (Game owns the rule)
+
+Added tile collision so the player can't move into or through WALL tiles. The
+collision *rule* lives in `Game`; `Player` keeps doing its own movement
+(unchanged), and `Game` rolls back any move that ends inside a wall.
+
+- **`src/TileType.java`** — Added `isSolid()`: true only for `WALL`
+  (`RIVER`/`GROUND`/`BUSH` stay walkable). This is the "wall blocks passing"
+  feature requested.
+
+- **`src/GameMap.java`** — Added `getTileHitbox(row, col)` (a `TILE_SIZE`×
+  `TILE_SIZE` box covering one cell) and `collidesWithSolid(Hitbox)` which
+  reports whether a box overlaps any solid tile, using each wall tile's hitbox
+  and the existing `Hitbox.overlaps`.
+
+- **`src/Game.java`** — Added a `GameMap map` field and a `Game(player, map)`
+  constructor. In `update(...)`, after the player moves, if
+  `map.collidesWithSolid(player.getHitbox())` the move is undone (reverse the
+  WASD step, or step back to the pre-move point in MOUSE mode), so the player
+  stops at walls instead of entering/passing them. No new helper functions.
+
+- **`src/Player.java`** — Left exactly as before (movement and hitbox update
+  stay here); collision is not the player's responsibility.
+
+- **`src/Main.java`** — Switched to `new Game(player, map)` so the world is
+  wired into the collision rule. (The active map was changed to `MAP_02` by
+  the user, not in this edit.)
+
+**Build status:** full `javac` (incl. JUnit) compiles cleanly and
+`JUnitTest` passes 11/11.
+
+---
+
 ## 2026-12-05 — Text-loaded maps + first map + center spawn
 
 Made the game load maps written as text and start on the first one. Changes:
