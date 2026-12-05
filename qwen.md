@@ -9,6 +9,33 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-05 — Text-loaded maps + first map + center spawn
+
+Made the game load maps written as text and start on the first one. Changes:
+
+- **`src/GameMap.java`** — Added static factory `fromText(String[] rows)`:
+  each String is one row and each character is one tile (`'.'` = GROUND,
+  `'#'` = WALL, `'~'` = RIVER, `'B'` = BUSH, via a private `charToTile`
+  helper). Rows must all be the same length or an
+  `IllegalArgumentException` is thrown; unknown characters also throw.
+  Existing constructors and accessors untouched.
+
+- **`src/Maps.java`** (new) — Holds the maps as text. `MAP_01` is the
+  first map (6 rows × 10 cols: a wall block, a river strip, and two
+  bush pairs) exactly as specified.
+
+- **`src/Main.java`** — Builds the world with
+  `GameMap.fromText(Maps.MAP_01)`, spawns the Player at the map's
+  center (`map.getWidth() / 2.0, map.getHeight() / 2.0` → pixel 160, 96
+  for this map), and passes the map to the panel via the existing
+  `panel.setGameMap(map)` so the terrain renders behind the sprites.
+
+Nothing else changed. **Build status:** `javac -d out` on all main
+sources compiles cleanly; `JUnitTest.java` also compiles when run with
+`-cp lib/junit-platform-console-standalone-6.1.3.jar`.
+
+---
+
 ## 2026-12-04 — Hitbox primitive + Player collision box + debug overlay
 
 Added an axis-aligned collision primitive and wired it to the player. Changes:

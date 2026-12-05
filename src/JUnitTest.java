@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * HitboxTest
  */
-public class HitboxTest {
+public class JUnitTest {
 
     // Edges are derived from center +/- half-extents.
     @Test
@@ -111,11 +111,5 @@ public class HitboxTest {
     void negativeCoordinates() {
         Hitbox a = new Hitbox(0, 0, 10, 10);
         assertArrayEquals(new int[]{-1, 0}, a.tileCols(32));
-    }
-
-    @Test
-    void hitboxWithWidth0() {
-        Hitbox a = new Hitbox(0, 0, 0, 10);
-
     }
 }

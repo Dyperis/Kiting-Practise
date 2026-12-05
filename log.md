@@ -258,3 +258,35 @@ Create Hitbox.java: center x/y plus width/height, with left/right/top/bottom and
 
 Both Hitbox and HitBoxTest are done
 
+Step 4: 
+Task: let the game load maps written as text, and load the first map.
+Map format: each line is one row, and each character is one tile:
+  .  = TileType.GROUND
+  #  = TileType.WALL
+  ~  = TileType.RIVER
+  B  = TileType.BUSH
+Every row must be the same length.
+First map:
+..........
+..###..~~.
+....#..~~.
+.BB....~~.
+.BB....~~.
+...##.....
+
+Do:
+1. In src/GameMap.java, build a method to take in a String array
+2. Put the map above in a new file src/Maps.java as a String array. 
+3. In src/Main.java, build the map
+4. Move player spawn to the center of the map
+Don't change anything else yet.
+
+Result: 
+Read existing GameMap, Main, TileType, GamePanel sources
+Add text-loading method to GameMap.java
+Create src/Maps.java with the first map as a String array
+Wire map building and center spawn into Main.java
+Compile to verify
+Update qwen.md changelog
+
+The AI did not center the map with the window. Instead it center the map with the sprite. The result ended up as a small box in the corner of the window.

@@ -85,4 +85,41 @@ public class GameMap {
     public boolean inBounds(int row, int col) {
         return row >= 0 && row < rows && col >= 0 && col < cols;
     }
+
+    /*
+     * Builds a map from text rows: each String is one row and each character
+     * is one tile ('.' = GROUND, '#' = WALL, '~' = RIVER, 'B' = BUSH). Every
+     * row must be the same length, otherwise the grid would not be rectangular.
+     */
+    public static GameMap fromText(String[] rows) {
+        // A zero-row map is trivially valid; hand back an empty grid.
+        if (rows.length == 0) {
+            return new GameMap(new TileType[0][0]);
+        }
+        int cols = rows[0].length();
+        TileType[][] grid = new TileType[rows.length][cols];
+        for (int r = 0; r < rows.length; r++) {
+            if (rows[r].length() != cols) {
+                throw new IllegalArgumentException("Row " + r + " has length "
+                        + rows[r].length() + ", expected " + cols);
+            }
+            for (int c = 0; c < cols; c++) {
+                grid[r][c] = charToTile(rows[r].charAt(c));
+            }
+        }
+        return new GameMap(grid);
+    }
+
+    // Translates one text character into the TileType it represents.
+    private static TileType charToTile(char ch) {
+        switch (ch) {
+            case '.': return TileType.GROUND;
+            case '#': return TileType.WALL;
+            case '~': return TileType.RIVER;
+            case 'B': return TileType.BUSH;
+            default:
+                throw new IllegalArgumentException(
+                        "Unknown tile character: '" + ch + "'");
+        }
+    }
 }

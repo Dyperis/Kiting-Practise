@@ -28,14 +28,19 @@ public class Main {
             // Initialize JFrame
             JFrame frame = new JFrame("Kiting Trainer");
 
-            // Create the player (start location 200, 200) and the game that
-            // owns it. The game advances the player; the panel just paints.
-            Player player = new Player(200.0, 200.0);
+            // Build the world from the first text map, then create the player
+            // spawning at the center of that map (in pixels). The game
+            // advances the player; the panel just paints.
+            GameMap map = GameMap.fromText(Maps.MAP_01);
+            Player player = new Player(map.getWidth() / 2.0, map.getHeight() / 2.0);
             Game game = new Game(player);
 
             // Initialize GamePanel to be a dark green, giving it the game so
             // it can run the loop and forward WASD input to the player.
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"), game);
+            // Hand the panel the tile grid so it paints the terrain behind
+            // the sprites.
+            panel.setGameMap(map);
 
             // Add 1 PixelSprite to the GamePanel and mark it as the player's
             // visual, so its on-screen position tracks Player x/y.
