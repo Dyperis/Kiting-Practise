@@ -327,3 +327,7 @@ Do: make src/Pathfinder.java with public static List<int[]> findPath(GameMap map
 - indexed for loops only, no for-each. directions in dRow/dCol arrays
 
 Don't: make an Enemy, touch Player/Game/GamePanel/Main/Hitbox/Maps/GameMap, edit tests, add any timing or per-frame stuff.
+
+Impliment A * for mouse control. A * has already been made use it dont remade it. Dont make anything extra that is not needed
+
+Work, verified by eyes

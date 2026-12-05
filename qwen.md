@@ -9,6 +9,40 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-05 — Wired the existing A* into mouse (click-to-move) control
+
+The MOUSE control scheme previously drove the player in a straight line toward
+the clicked point (`player.moveTowards(targetX, targetY, dt)`), stopping on
+contact with walls. The A* pathfinder in [`src/Pathfinder.java`](src/Pathfinder.java:1)
+already had a footprint-aware, pixel/`Hitbox` API that returns an ordered list of
+world-pixel waypoints; this change makes the MOUSE scheme actually use it so the
+player routes *around* solid tiles to reach the click. No new pathfinding, no new
+control scheme, no new rendering — only [`src/Game.java`](src/Game.java:1) changed.
+
+- **`src/Game.java`** — Replace the straight-line mouse follow with waypoint
+  following over a precomputed A* path.
+
+  - Added `import java.awt.geom.Point2D;`, `java.util.ArrayList`, `java.util.List`.
+  - New fields `List<Point2D.Double> path` and `int pathIndex` hold the waypoints
+    to follow toward the final clicked destination (`targetX`/`targetY`, still used
+    by `drawMouseGuide` for the guide line).
+  - `setMouseTarget(x, y)` now calls `recomputePath()` after recording the target.
+  - `recomputePath()` (private): calls
+    `Pathfinder.findPath(map, player.getHitbox(), targetX, targetY)` and stores
+    entries `1..n` (index 0 is the player's current center, per the Pathfinder
+    contract). An empty route → `hasTarget = false` (unreachable). When `map == null`
+    there is nothing to search, so it falls back to a straight line (`[target]`).
+  - `update(...)` MOUSE branch now heads for `path.get(pathIndex)` each tick and
+    advances `pathIndex` only when that waypoint is reached (and not blocked by the
+    existing wall-rollback guard); clears `hasTarget` when the last waypoint is done.
+    WASD branch and terrain/speed logic are unchanged.
+
+  Compiled the gameplay sources (excluding `JUnitTest.java`, whose failures are the
+  pre-existing missing JUnit library on the classpath); all gameplay classes build
+  cleanly with `EXIT=0`.
+
+---
+
 ## 2026-12-05 — A* pathfinding on the tile grid
 
 Added a standalone A* pathfinder over the `GameMap` tile grid so enemies can

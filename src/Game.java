@@ -1,3 +1,7 @@
+import java.awt.geom.Point2D;
+import java.util.ArrayList;
+import java.util.List;
+
 public class Game {
     // How the player is steered: keyboard (WASD) or click-to-move (MOUSE).
     public enum ControlMode {
@@ -16,9 +20,14 @@ public class Game {
     // Current steering scheme (defaults to keyboard so behavior is unchanged).
     private ControlMode mode = ControlMode.WASD;
     // Where the player is heading in MOUSE mode; only used when hasTarget.
+    // targetX/targetY are the final clicked destination (also drive the guide
+    // line); the A* path from the player to that point is followed waypoint by
+    // waypoint via path/pathIndex. Recomputed on every setMouseTarget.
     private double targetX;
     private double targetY;
     private boolean hasTarget = false;
+    private final List<Point2D.Double> path = new ArrayList<>();
+    private int pathIndex = 0;
 
     public Game(Player player) {
         this.player = player;
@@ -58,11 +67,38 @@ public class Game {
         this.hasTarget = false;
     }
 
-    // Records a click-to-move destination (panel/world pixel coordinates).
+    // Records a click-to-move destination (panel/world pixel coordinates) and
+    // plans the route to it with A*. hasTarget stays false if no route exists.
     public void setMouseTarget(double x, double y) {
         this.targetX = x;
         this.targetY = y;
         this.hasTarget = true;
+        recomputePath();
+    }
+
+    /*
+     * Asks Pathfinder for an A* route (footprint-aware, around solid tiles) from
+     * the player's current position to (targetX, targetY), then stores just the
+     * waypoints to follow. findPath returns the player's current center at index
+     * 0, so we keep entries 1..n. An empty route means the destination is
+     * unreachable (or already occupied), so we drop the target. With no map there
+     * is nothing to search, so we fall back to a straight line to the target.
+     */
+    private void recomputePath() {
+        path.clear();
+        pathIndex = 0;
+        if (map == null) {
+            path.add(new Point2D.Double(targetX, targetY));
+            return;
+        }
+        List<Point2D.Double> found =
+                Pathfinder.findPath(map, player.getHitbox(), targetX, targetY);
+        for (int i = 1; i < found.size(); i++) {
+            path.add(found.get(i));
+        }
+        if (path.isEmpty()) {
+            hasTarget = false;
+        }
     }
 
     /*
@@ -97,16 +133,25 @@ public class Game {
         double moveDt = dt * factor;
 
         if (mode == ControlMode.MOUSE) {
+            // Follow the A* route one waypoint at a time: head for the current
+            // waypoint, advance only once it is truly reached, and finish when
+            // the last waypoint is consumed. (The Pathfinder route already avoids
+            // walls, so the rollback below only guards against edge cases.)
             if (hasTarget) {
+                Point2D.Double waypoint = path.get(pathIndex);
                 double startX = player.getX();
                 double startY = player.getY();
-                boolean moving = player.moveTowards(targetX, targetY, moveDt);
+                boolean reached = !player.moveTowards(waypoint.x, waypoint.y, moveDt);
                 // Undo the move if it pushed the player into a wall.
                 if (map != null && map.collidesWithSolid(player.getHitbox())) {
                     player.moveTowards(startX, startY, moveDt);
+                    reached = false;
                 }
-                if (!moving) {
-                    hasTarget = false;
+                if (reached) {
+                    pathIndex++;
+                    if (pathIndex >= path.size()) {
+                        hasTarget = false;
+                    }
                 }
             }
         } else {
