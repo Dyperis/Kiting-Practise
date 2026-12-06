@@ -6,11 +6,11 @@
  * contact. Because its speed (set when fired) exceeds every enemy's, it always
  * eventually catches its target.
  *
- * The arrow carries no damage: the game layer reacts to a hit (see Game) by
- * removing this arrow. It only knows how to advance itself and report whether
- * its tip hitbox currently overlaps its target. If the target disappears, the
- * arrow is considered dead too (the caller checks getTarget against the live
- * enemy list).
+ * The arrow carries its hit damage, but the game layer (see Game) is the one
+ * that actually applies it to the target's health and removes this arrow on a
+ * hit. The arrow only knows how to advance itself and report whether its tip
+ * hitbox currently overlaps its target. If the target disappears, the arrow is
+ * considered dead too (the caller checks getTarget against the live enemy list).
  *
  * Geometry note: the arrow's (x, y) IS its tip. Its collision box is a small
  * 8x8 square centered on that tip, so the arrow registers a hit when the very
@@ -22,20 +22,29 @@
 public class Arrow {
     // The tip hitbox is a small square centered on the arrow's position.
     private static final double HITBOX_SIZE = 8.0;
+    // Default damage dealt on a hit when the caller doesn't specify one.
+    public static final double DEFAULT_DAMAGE = 10.0;
 
     private double x;
     private double y;
     private final double speed;
     // The enemy this arrow is locked onto for its whole flight.
     private final Enemy target;
+    // Health the target loses when this arrow's tip overlaps it (applied by Game).
+    private final double damage;
     // 8x8 collision box, kept centered on the tip (x, y) after every move.
     private final Hitbox hitbox;
 
     public Arrow(double x, double y, double speed, Enemy target) {
+        this(x, y, speed, target, DEFAULT_DAMAGE);
+    }
+
+    public Arrow(double x, double y, double speed, Enemy target, double damage) {
         this.x = x;
         this.y = y;
         this.speed = speed;
         this.target = target;
+        this.damage = damage;
         this.hitbox = new Hitbox(x, y, HITBOX_SIZE, HITBOX_SIZE);
     }
 
@@ -54,6 +63,10 @@ public class Arrow {
 
     public Enemy getTarget() {
         return target;
+    }
+
+    public double getDamage() {
+        return damage;
     }
 
     public Hitbox getHitbox() {

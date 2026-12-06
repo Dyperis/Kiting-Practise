@@ -48,6 +48,11 @@ public class Game {
     // Every arrow currently in flight. Game owns this list; the panel reads it
     // (getArrows) to draw them and update() advances and removes them each tick.
     private final List<Arrow> arrows = new ArrayList<>();
+    // ---- Enemy attack (homing ice-ball) ------------------------------------
+    // Every ice-ball a ranged enemy has thrown and that is still in flight.
+    // Mirrors the arrows list: Game owns it, the panel draws it (getIceBalls),
+    // and update() advances, resolves hits on the player, and removes each tick.
+    private final List<IceBall> iceBalls = new ArrayList<>();
     // The most recent WASD input deltas, remembered from update() so tryAttack
     // (called from a key press, between ticks) can tell if a move key is held.
     private int lastXChange = 0;
@@ -55,6 +60,7 @@ public class Game {
     // Tunable attack settings.
     private static final double ATTACK_COOLDOWN = 1.0;    // seconds between shots
     private static final double ARROW_SPEED = 650.0;      // px/sec (faster than enemies)
+    private static final double ARROW_DAMAGE = 10.0;      // enemy HP removed per arrow
     private static final double ATTACK_RANGE = 600.0;     // player-center -> target-center
     private static final double CURSOR_HIT_RADIUS = 48.0; // fallback target pickup radius
     private static final double LOS_SAMPLE_STEP = 8.0;    // line-of-sight sample spacing
@@ -216,23 +222,53 @@ public class Game {
             }
         }
 
-        // Advance enemies (each chases the player with its own PathFollower) and
-        // detect contact. A touched flag is raised if any enemy box overlaps the
-        // player's box on this tick — EXCEPT while the player is hidden, where a
-        // touch does not count as a hit.
+        // Advance enemies (each chases the player with its own PathFollower),
+        // resolve contact damage, and drive ranged fire. Game is the single
+        // authority that DECIDES when anything takes damage.
+        //   - touched: raised if any enemy box overlaps the player's box this
+        //     tick, EXCEPT while hidden (a bush touch doesn't count as a hit).
+        //   - melee contact: an overlapping melee enemy drains player health,
+        //     but only when its own attack cooldown has elapsed — so a continuous
+        //     touch damages once per cooldown, not every single frame.
+        //   - ranged fire: a Ranged enemy throws a homing ice-ball at the player
+        //     every ATTACK_COOLDOWN-of-its-own seconds while within SHOOT_RANGE
+        //     (and with clear line of sight).
         touched = false;
         for (int i = 0; i < enemies.size(); i++) {
             Enemy enemy = enemies.get(i);
             enemy.update(map, player, hidden, dt);
-            if (!hidden && player.getHitbox().overlaps(enemy.getHitbox())) {
+
+            if (hidden) {
+                continue;
+            }
+            if (player.getHitbox().overlaps(enemy.getHitbox())) {
                 touched = true;
+                // Only MELEE enemies deal contact damage, on their own cooldown
+                // (so a sustained touch drains health once per cooldown, not every
+                // frame). Ranged enemies hurt the player via ice-balls, not touch.
+                if (enemy instanceof Enemy.Melee && enemy.attackReady()) {
+                    player.takeDamage(enemy.getAttackDamage());
+                    enemy.startAttack();
+                }
+            }
+            // Ranged fire: throw an ice-ball on the enemy's cadence when the
+            // player is within range and visible (line of sight clear).
+            if (enemy instanceof Enemy.Ranged ranged
+                    && enemy.attackReady()
+                    && withinRange(ranged, Enemy.Ranged.SHOOT_RANGE)
+                    && hasLineOfSight(enemy.getX(), enemy.getY(),
+                            player.getX(), player.getY())) {
+                iceBalls.add(new IceBall(enemy.getX(), enemy.getY(),
+                        Enemy.Ranged.ICE_BALL_SPEED, player,
+                        ranged.getAttackDamage(), map));
+                enemy.startAttack();
             }
         }
 
-        // Advance every in-flight arrow (each homes on its target) and retire
-        // the ones that resolve. An arrow whose target is no longer a live enemy
-        // simply dies; an arrow whose tip overlaps its target prints "enemy hit"
-        // and dies. No damage is applied yet (enemies never die from this).
+        // Advance every in-flight arrow (each homes on its target) and apply
+        // damage. An arrow whose target is no longer a live enemy simply dies;
+        // one whose tip overlaps its target deals its damage, prints "enemy hit",
+        // and dies. Dead enemies are pruned after this loop.
         for (int i = arrows.size() - 1; i >= 0; i--) {
             Arrow arrow = arrows.get(i);
             if (!enemies.contains(arrow.getTarget())) {
@@ -242,7 +278,27 @@ public class Game {
             arrow.update(dt);
             if (arrow.hasHit()) {
                 System.out.println("enemy hit");
+                arrow.getTarget().takeDamage(arrow.getDamage());
                 arrows.remove(i);
+            }
+        }
+        // Remove enemies killed by arrows this tick.
+        enemies.removeIf(Enemy::isDead);
+
+        // Advance every in-flight ice-ball and apply damage. Each ball followed
+        // a route planned ONCE at throw time (Pathfinder A*) and never re-paths,
+        // so a player who moves after the throw makes the ball keep going to
+        // where they WERE. A ball retires on a hit, when the player is dead, or
+        // when it finishes its route / times out without connecting (a miss).
+        for (int i = iceBalls.size() - 1; i >= 0; i--) {
+            IceBall ball = iceBalls.get(i);
+            ball.update(dt);
+            if (ball.hasHit()) {
+                System.out.println("player hit");
+                player.takeDamage(ball.getDamage());
+                iceBalls.remove(i);
+            } else if (ball.shouldExpire() || player.isDead()) {
+                iceBalls.remove(i);
             }
         }
 
@@ -250,11 +306,26 @@ public class Game {
         wasHidden = hidden;
     }
 
+    /*
+     * True when the straight-line distance from {@code enemy}'s center to the
+     * player's center is at most {@code range} pixels. Used to gate ranged fire.
+     */
+    private boolean withinRange(Enemy enemy, double range) {
+        double dx = player.getX() - enemy.getX();
+        double dy = player.getY() - enemy.getY();
+        return Math.sqrt(dx * dx + dy * dy) <= range;
+    }
+
     // ---- Attack ------------------------------------------------------------
 
     // The in-flight arrows, for the panel to render and for tests to inspect.
     public List<Arrow> getArrows() {
         return this.arrows;
+    }
+
+    // The in-flight ice-balls, for the panel to render and tests to inspect.
+    public List<IceBall> getIceBalls() {
+        return this.iceBalls;
     }
 
     /*
@@ -302,7 +373,8 @@ public class Game {
             hasTarget = false;
         }
         attackCooldown = ATTACK_COOLDOWN;
-        arrows.add(new Arrow(player.getX(), player.getY(), ARROW_SPEED, target));
+        arrows.add(new Arrow(player.getX(), player.getY(), ARROW_SPEED, target,
+                ARROW_DAMAGE));
         return true;
     }
 

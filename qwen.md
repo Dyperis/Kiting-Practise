@@ -9,6 +9,52 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-06 — Health system (player + enemies), contact/ball damage, HP bars
+
+Adds a real health model so the game can kill things, plus ranged enemy fire and
+HP readouts. **Game is the single authority that decides WHEN damage is dealt**;
+entities only store/expose health and a `takeDamage`.
+
+- **[`src/Enemy.java`](src/Enemy.java):** base `Enemy` gains `health`/`maxHealth`
+  (int), `attackDamage`, and an `attackCooldown`/`attackCooldownDuration` pair
+  ticked in `update` (so a frozen/hidden enemy still comes off cooldown).
+  Constructors now take `(…, maxHealth, attackDamage, attackCooldownDuration)`.
+  New `getHealth/getMaxHealth/getAttackDamage/isDead/attackReady/startAttack` and
+  `takeDamage(double)` (clamped at 0, rejects negatives). `Melee`: HP 30, dmg 10,
+  0.75 s cooldown. `Ranged`: HP 20, dmg 6, 3 s cooldown, `SHOOT_RANGE = 500`,
+  `ICE_BALL_SPEED = 420`. `draw` now paints a small HP bar above each enemy's
+  head (`drawHealthBar`, world-space red fill on a dark backing).
+- **[`src/Player.java`](src/Player.java):** `health`/`maxHealth` (starts 100),
+  `getHealth/getMaxHealth/isDead`, and `takeDamage(double)` (clamped at 0).
+- **[`src/Arrow.java`](src/Arrow.java):** now carries `damage` (new 5-arg ctor;
+  old 4-arg ctor kept, defaults to `DEFAULT_DAMAGE = 10`). `getDamage()` added.
+- **New [`src/IceBall.java`](src/IceBall.java):** enemy-side projectile aimed at
+  the `Player`. Route is planned ONCE at throw time with `Pathfinder.findPath`
+  (same A* the rest of the game uses; **Pathfinder/PathFollower unchanged**) and
+  then **never recomputed** — it walks a frozen waypoint list, so a player who
+  moves after the throw makes it fly to where they *were* and miss. Carries
+  `damage`; `update(dt)` steps along waypoints, `hasHit()` tests overlap with the
+  player's current hitbox, `shouldExpire()` fires when the route finishes or after
+  a `MAX_LIFE`. Falls back to a straight line when there is no map.
+- **[`src/Game.java`](src/Game.java):** owns `List<IceBall> iceBalls`
+  (`getIceBalls()`). `update` now: melee contact damages the player only when
+  that enemy `attackReady()` (then `startAttack()`), so a sustained touch drains
+  health on a cadence not per-frame; ranged `Ranged` enemies throw an `IceBall`
+  every 3 s when the player is within `SHOOT_RANGE` with clear LOS; arrow hits
+  call `target.takeDamage(arrow.getDamage())`; dead enemies are pruned with
+  `enemies.removeIf(Enemy::isDead)`; ice-balls retire on a player hit, when the
+  player is dead, or when the (frozen) route finishes/expires. Both contact and
+  new throws are suppressed while the player is hidden in a bush.
+- **[`src/GamePanel.java`](src/GamePanel.java):** loads `assets/EnemyIceBall.png`
+  and draws in-flight balls (`drawIceBalls`, world-space, 2×). Player HP HUD is
+  painted in SCREEN space after the world transform is restored
+  (`drawPlayerHealthHud`, top-left 200×20 bar, green→red fill + "HP x / y" label,
+  fixed size regardless of map scaling).
+
+**Build/test:** `./build.sh` — compiles all of `src/` (incl. `IceBall.java`) and
+runs the suite: 11/11 green. (JUnit only covers Hitbox/Pathfinder, so the new
+game logic is verified by compile + reasoning, not yet by unit tests.)
+
 ## 2026-12-06 — Homing-arrow auto-attack + build/test routine
 
 Two related changes: the player's ranged attack, and a reusable

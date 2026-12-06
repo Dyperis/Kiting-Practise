@@ -11,16 +11,33 @@ public class Player implements PathFollower.Mover {
     private static final double HITBOX_H = 30.0;
     private Hitbox hitbox;
 
+    // Current and maximum hit points. The player starts with full health; Game
+    // decides when it takes damage (melee contact or a ranged ice-ball hit).
+    private int health;
+    private final int maxHealth;
+
     public Player(Double x, Double y) {
         this.x = x;
         this.y = y;
         this.baseSpeed = 250.0;
         this.hitbox = new Hitbox(x, y, HITBOX_W, HITBOX_H);
+        this.maxHealth = 100;
+        this.health = maxHealth;
     }
     
     //Getters
     public Double getBaseSpeed() {
         return this.baseSpeed;
+    }
+    public int getHealth() {
+        return this.health;
+    }
+    public int getMaxHealth() {
+        return this.maxHealth;
+    }
+    // True once health has reached 0.
+    public boolean isDead() {
+        return this.health <= 0;
     }
     public double getX() {
         return  this.x;
@@ -35,6 +52,22 @@ public class Player implements PathFollower.Mover {
     //Setters
     public void speedUp(double speed) {
         this.baseSpeed = speed;
+    }
+
+    /*
+     * Reduces the player's health by {@code amount}, clamped at 0 (health never
+     * goes negative). Game calls this when a melee enemy lands a hit (after its
+     * brief cooldown) or an enemy ice-ball connects. A non-negative amount is
+     * required.
+     */
+    public void takeDamage(double amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("damage amount must be >= 0");
+        }
+        this.health -= amount;
+        if (this.health < 0) {
+            this.health = 0;
+        }
     }
 
     //Methods

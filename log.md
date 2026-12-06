@@ -383,3 +383,18 @@ Do:
 - indexed for loops only, no for-each
 
 Don't: change Pathfinder, PathFollower, Hitbox, GameMap, Maps, the scaling code, enemy movement, or any test file. no health, no enemy attacks yet.
+
+
+Task, Create Health as a field for enemy and player. make a take damage(ammount) function for both. Game decide when something take damage 
+
+Arrows from player damage the enemy and enemy at 0 health are removed
+
+Melee enemy damage the player but there is a brief frame after they damage the player where they cant deal damage again. 
+
+Ranged enemy shoot at player every 3s if they are in ranged (500) 
+
+An HP bar above every enemy and a HP on top to the left for the player. 
+
+The AI added maxHealth which was not asked for but i kept because I do need it. However it make all combat stats protected finals which go agaisnt a lot of booster functionality. This is still kept, but I will change it later when I make booster
+
+Ran and using eye, enemy are deleted when they die, health are calculated correctly, and there are cool down before enemy can attack. But ranged enemy attack curved toward players. Which is not what I wanted: Fix: Make iceball move toward the player but dont recalculate the path after it has been shot. Use pathfinder and pathfinding. But dont change them.

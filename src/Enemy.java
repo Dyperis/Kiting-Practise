@@ -38,6 +38,22 @@ public abstract class Enemy implements PathFollower.Mover {
     protected final Hitbox hitbox;
     protected final String spritePath;
 
+    // ---- Health & combat ----------------------------------------------------
+    // Current and maximum hit points. An enemy is removed from the game when
+    // health reaches 0 (Game owns that removal). Integers so the HP bar / HUD
+    // math stays simple.
+    protected int health;
+    protected final int maxHealth;
+    // Damage this enemy deals when it lands an attack (melee contact or a ranged
+    // ice-ball hit). Game reads it via getAttackDamage() when applying damage.
+    protected final double attackDamage;
+    // Seconds until this enemy may attack again. Ticked down every update() so a
+    // melee enemy can't damage the player on every single frame and a ranged
+    // enemy fires on its interval. attackReady() reports when it has reached 0.
+    protected double attackCooldown;
+    // How long attackCooldown is reset to after an attack (subclass configures).
+    protected final double attackCooldownDuration;
+
     // The shared chase brain: plans A* toward whatever goal we hand it.
     private final PathFollower follower = new PathFollower();
 
@@ -46,12 +62,17 @@ public abstract class Enemy implements PathFollower.Mover {
     private boolean imageLoaded = false;
 
     protected Enemy(double x, double y, double speed, double boxW, double boxH,
-                    String spritePath) {
+                    String spritePath, int maxHealth, double attackDamage,
+                    double attackCooldownDuration) {
         this.x = x;
         this.y = y;
         this.baseSpeed = speed;
         this.hitbox = new Hitbox(x, y, boxW, boxH);
         this.spritePath = spritePath;
+        this.maxHealth = maxHealth;
+        this.health = maxHealth;
+        this.attackDamage = attackDamage;
+        this.attackCooldownDuration = attackCooldownDuration;
     }
 
     // ---- Getters ----
@@ -76,6 +97,52 @@ public abstract class Enemy implements PathFollower.Mover {
 
     public String getSpritePath() {
         return spritePath;
+    }
+
+    // ---- Health & combat ----
+
+    public int getHealth() {
+        return health;
+    }
+
+    public int getMaxHealth() {
+        return maxHealth;
+    }
+
+    public double getAttackDamage() {
+        return attackDamage;
+    }
+
+    // True once health has reached 0; Game removes dead enemies from its list.
+    public boolean isDead() {
+        return health <= 0;
+    }
+
+    /*
+     * Reduces this enemy's health by {@code amount}, clamped at 0 (health never
+     * goes negative). The caller (Game) decides WHEN damage is dealt — a melee
+     * contact, a player arrow, or a ranged ice-ball hit. A non-negative amount
+     * is required.
+     */
+    public void takeDamage(double amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("damage amount must be >= 0");
+        }
+        health -= amount;
+        if (health < 0) {
+            health = 0;
+        }
+    }
+
+    // True when this enemy is off cooldown and may attack again.
+    public boolean attackReady() {
+        return attackCooldown <= 0;
+    }
+
+    // Puts this enemy on cooldown for its configured duration (called by Game
+    // right after its attack lands).
+    public void startAttack() {
+        attackCooldown = attackCooldownDuration;
     }
 
     // ---- PathFollower.Mover ----
@@ -123,6 +190,11 @@ public abstract class Enemy implements PathFollower.Mover {
      * @param dt     timestep in seconds
      */
     public void update(GameMap map, Player player, boolean hidden, double dt) {
+        // Tick the attack cooldown even while frozen, so the enemy is ready to
+        // strike the instant it can move/attack again.
+        if (attackCooldown > 0) {
+            attackCooldown -= dt;
+        }
         if (hidden) {
             return;
         }
@@ -166,6 +238,35 @@ public abstract class Enemy implements PathFollower.Mover {
             g2.drawImage(img, left, top, w, h, null);
         }
         drawRedHitbox(g2);
+        drawHealthBar(g2);
+    }
+
+    /*
+     * Paints a small HP bar floating just above this enemy's head (world-space,
+     * so it tracks the enemy and scales with the map). A dark backing box shows
+     * the full width; a red fill shows the fraction of health remaining. It is
+     * always drawn so the player can read every enemy's state at a glance.
+     */
+    private void drawHealthBar(Graphics2D g2) {
+        double barW = Math.max(hitbox.getWidth(), 24.0);
+        double barH = 4.0;
+        double bx = x - barW / 2.0;
+        double by = hitbox.top() - barH - 3.0;
+        double frac = (maxHealth > 0) ? (double) health / maxHealth : 0.0;
+        if (frac < 0) {
+            frac = 0;
+        }
+        if (frac > 1) {
+            frac = 1;
+        }
+        Color orig = g2.getColor();
+        g2.setColor(new Color(0, 0, 0, 200));
+        g2.fillRect((int) Math.round(bx), (int) Math.round(by),
+                (int) Math.round(barW), (int) Math.round(barH));
+        g2.setColor(new Color(220, 40, 40));
+        g2.fillRect((int) Math.round(bx), (int) Math.round(by),
+                (int) Math.round(barW * frac), (int) Math.round(barH));
+        g2.setColor(orig);
     }
 
     // Outlines this enemy's collision box in red (debug aid the task requests).
@@ -206,9 +307,15 @@ public abstract class Enemy implements PathFollower.Mover {
         private static final String SPRITE = "assets/meleeGhostChaser.png";
         private static final double HITBOX_W = 24.0;
         private static final double HITBOX_H = 48.0;
+        private static final int MAX_HEALTH = 30;
+        private static final double ATTACK_DAMAGE = 10.0;
+        // "Brief frame" after a melee hit during which it can't damage the player
+        // again (contact is continuous, so without this it would drain every tick).
+        private static final double ATTACK_COOLDOWN = 0.75;
 
         public Melee(double x, double y, double speed) {
-            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE);
+            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE,
+                    MAX_HEALTH, ATTACK_DAMAGE, ATTACK_COOLDOWN);
         }
 
         @Override
@@ -232,6 +339,15 @@ public abstract class Enemy implements PathFollower.Mover {
         private static final String SPRITE = "assets/rangedGhostShooter.png";
         private static final double HITBOX_W = 24.0;
         private static final double HITBOX_H = 30.0;
+        private static final int MAX_HEALTH = 20;
+        private static final double ATTACK_DAMAGE = 6.0;
+        // Fires one ice-ball every 3 s while the player is within SHOOT_RANGE.
+        private static final double ATTACK_COOLDOWN = 3.0;
+        // Distance (player-center -> enemy-center) within which the ranged enemy
+        // shoots. The task fixes this at 500.
+        public static final double SHOOT_RANGE = 500.0;
+        // Ice-ball flight speed (px/sec), tuned slower than the player's arrow.
+        public static final double ICE_BALL_SPEED = 420.0;
 
         private final double preferredRange;
         private final double retreatRange;
@@ -242,9 +358,15 @@ public abstract class Enemy implements PathFollower.Mover {
 
         public Ranged(double x, double y, double speed,
                       double preferredRange, double retreatRange) {
-            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE);
+            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE,
+                    MAX_HEALTH, ATTACK_DAMAGE, ATTACK_COOLDOWN);
             this.preferredRange = preferredRange;
             this.retreatRange = retreatRange;
+        }
+
+        // The distance from the player within which this enemy shoots ice-balls.
+        public double getShootRange() {
+            return SHOOT_RANGE;
         }
 
         @Override

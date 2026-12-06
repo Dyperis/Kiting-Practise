@@ -56,6 +56,11 @@ class GamePanel extends JPanel {
     // construction. Null if the file is missing, in which case arrows just
     // aren't drawn.
     private BufferedImage arrowImage;
+    // Draw scale of the enemy ice-ball sprite (same 2x as the other sprites).
+    private static final int ICE_BALL_SCALE = 2;
+    // The ice-ball texture (assets/EnemyIceBall.png), loaded once at
+    // construction. Null if missing, in which case ice-balls aren't drawn.
+    private BufferedImage iceBallImage;
     // The most recent mouse position in panel (screen) coordinates, tracked by
     // a MouseMotionListener. The attack key converts it to map coordinates
     // with the same offset/scale undo the click-to-move handler uses.
@@ -125,6 +130,12 @@ class GamePanel extends JPanel {
             arrowImage = ImageIO.read(new File("assets/PlayerArrow.png"));
         } catch (IOException e) {
             arrowImage = null;
+        }
+        // Load the enemy ice-ball texture once (tolerates a missing file).
+        try {
+            iceBallImage = ImageIO.read(new File("assets/EnemyIceBall.png"));
+        } catch (IOException e) {
+            iceBallImage = null;
         }
 
         // Listen for WASD input (and Esc-to-quit) so the player can be controlled
@@ -485,6 +496,8 @@ class GamePanel extends JPanel {
         }
         // Draw every in-flight homing arrow, rotated to face its target.
         drawArrows(g2);
+        // Draw every in-flight enemy ice-ball (homing on the player).
+        drawIceBalls(g2);
         // In MOUSE mode, draw a straight guide from the player to the clicked
         // target so the player sees where they are heading (no path finding).
         if (game.getMode() == Game.ControlMode.MOUSE && game.isHasTarget()) {
@@ -498,6 +511,81 @@ class GamePanel extends JPanel {
         g2.setTransform(original);
         if (interp != null) {
             g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interp);
+        }
+        // Player HP HUD is drawn in screen space (top-left, fixed size) after the
+        // world transform is undone.
+        drawPlayerHealthHud(g2);
+    }
+
+    /*
+     * Paints every in-flight enemy ice-ball at its position. The caller's
+     * transform is the world-space scale-to-fit one, so balls draw in map pixels.
+     * The texture (assets/EnemyIceBall.png) is painted at 2x, centered on the
+     * ball's position. No rotation: a ball is radially symmetric.
+     */
+    private void drawIceBalls(Graphics2D g2) {
+        if (iceBallImage == null) {
+            return;
+        }
+        java.util.List<IceBall> balls = game.getIceBalls();
+        int w = iceBallImage.getWidth() * ICE_BALL_SCALE;
+        int h = iceBallImage.getHeight() * ICE_BALL_SCALE;
+        for (int i = 0; i < balls.size(); i++) {
+            IceBall ball = balls.get(i);
+            g2.drawImage(iceBallImage,
+                    (int) Math.round(ball.getX()) - w / 2,
+                    (int) Math.round(ball.getY()) - h / 2, w, h, null);
+        }
+    }
+
+    /*
+     * Paints the player's health bar and numeric HP in the top-left corner of the
+     * panel, in SCREEN space (drawn after the world transform is restored so it
+     * stays a fixed size regardless of map scaling). A dark backing box with a
+     * green-to-red fill shows the fraction of health remaining, plus an "HP x / y"
+     * label centered on the bar.
+     */
+    private void drawPlayerHealthHud(Graphics2D g2) {
+        Player p = game.getPlayer();
+        if (p == null) {
+            return;
+        }
+        final int x = 12;
+        final int y = 12;
+        final int w = 200;
+        final int h = 20;
+        double frac = (p.getMaxHealth() > 0)
+                ? (double) p.getHealth() / p.getMaxHealth() : 0.0;
+        if (frac < 0) {
+            frac = 0;
+        }
+        if (frac > 1) {
+            frac = 1;
+        }
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // Dark backing box.
+        g2.setColor(new Color(0, 0, 0, 190));
+        g2.fillRect(x, y, w, h);
+        // Fill shifts green (full) -> red (empty) as health drops.
+        int red = (int) Math.round(255 * (1 - frac));
+        int green = (int) Math.round(40 + 180 * frac);
+        g2.setColor(new Color(red, green, 60));
+        g2.fillRect(x, y, (int) Math.round(w * frac), h);
+        // Border + centered numeric label.
+        g2.setColor(Color.WHITE);
+        g2.drawRect(x, y, w, h);
+        g2.setFont(g2.getFont().deriveFont(Font.BOLD, 13f));
+        String label = "HP " + p.getHealth() + " / " + p.getMaxHealth();
+        FontMetrics fm = g2.getFontMetrics();
+        g2.drawString(label, x + (w - fm.stringWidth(label)) / 2,
+                y + (h + fm.getAscent()) / 2 - 2);
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
         }
     }
 
