@@ -9,7 +9,44 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
-## 2026-12-06 — Fullscreen window with a scale-to-fit view
+## 2026-12-06 — Enemy classes (Melee + Ranged) that A*-chase the player
+
+Added hostile enemies that use the **same A\* pathfinding** as the mouse-controlled
+player to chase the player, plus a shared follower so the path-following +
+collision logic isn't duplicated. Sprites are loaded from `assets/` and every
+enemy draws a **red hitbox outline**. `Game` is the single owner of the live
+enemy list and runs the enemy-touches-player check.
+
+- **`src/PathFollower.java`** (NEW) — Shared chase brain with a nested `Mover`
+  interface (`getX/getY/getHitbox/moveTowards/setPosition`). Plans a
+  footprint-aware A\* route via `Pathfinder.findPath`, recomputes on a 15-frame
+  cooldown, and follows it one waypoint at a time. Owns the **save → move →
+  restore** collision rule: snapshot the position, step toward the waypoint, and
+  restore it if the mover's hitbox now overlaps a solid tile. Null map falls back
+  to a straight-line goal.
+- **`src/Enemy.java`** (NEW) — Abstract base implementing `PathFollower.Mover`
+  (so it can be driven by the follower). Holds x/y/baseSpeed/hitbox, loads its
+  PNG lazily, and exposes `update(map, player, dt)` that asks the subclass for a
+  chase goal then advances via a `PathFollower`. `draw` paints the sprite at 2×
+  plus a red hitbox rectangle. Two nested subclasses: `Melee` (paths straight to
+  the player) and `Ranged` (keeps a standoff band — approaches when too far,
+  retreats when inside `retreatRange`, holds in between). Sprites:
+  `assets/meleeGhostChaser.png`, `assets/rangedGhostShooter.png`.
+- **`src/Game.java`** — Now owns `List<Enemy> enemies` (`addEnemy`/`getEnemies`)
+  and a `touched` flag (`isTouched`). Each `update` advances every enemy and
+  records contact via `player.getHitbox().overlaps(enemy.getHitbox())`. Player
+  MOUSE-mode steering delegates to a `PathFollower` (replacing the inline
+  path/waypoint code) so the player and enemies share one follower.
+- **`src/Player.java`** — Implements `PathFollower.Mover`: `getX/getY` now return
+  `double`, added `setPosition(x,y)` for exact rollback. Behavior unchanged.
+- **`src/GamePanel.java`** — `paintComponent` loops `game.getEnemies()` and calls
+  `enemy.draw(g2)` inside the world-space transform (sprite + red hitbox).
+- **`src/Main.java`** — Spawns one `Enemy.Melee` and one `Enemy.Ranged` via
+  `game.addEnemy(...)` so the chase is observable on start.
+
+Tests: `javac` clean on all sources; all 11 `JUnitTest` cases still pass
+(no test changed).
+
 
 Made the game open maximized and scale the entire map to fit any window size, so
 the map can be larger than the old 800x600 window without scrolling. Game logic

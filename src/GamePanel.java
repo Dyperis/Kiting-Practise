@@ -377,6 +377,11 @@ class GamePanel extends JPanel {
             Sprite s = sprites.get(i);
             s.draw(g2, s.getX(), s.getY(), getWidth(), getHeight());
         }
+        // Draw every live enemy (sprite + red hitbox outline). Enemies live in
+        // the Game and follow their own A* chase paths; the panel only renders.
+        for (Enemy enemy : game.getEnemies()) {
+            enemy.draw(g2);
+        }
         // In MOUSE mode, draw a straight guide from the player to the clicked
         // target so the player sees where they are heading (no path finding).
         if (game.getMode() == Game.ControlMode.MOUSE && game.isHasTarget()) {

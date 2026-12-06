@@ -331,3 +331,17 @@ Don't: make an Enemy, touch Player/Game/GamePanel/Main/Hitbox/Maps/GameMap, edit
 Impliment A * for mouse control. A * has already been made use it dont remade it. Dont make anything extra that is not needed
 
 Work, verified by eyes
+
+Create Enemy.java: 
+-In there are two subclasses Melee and Ranged. 
+-Use the same A* Pathfinding for mouse control for enemies to chase players. _Game hold a list of enemy. 
+-Enemy Sprite can be find in Asset, also draw a red hitbox wound them 
+Dont change anything else
+
+Rejected the prompt because the AI create all the code inside of one enemy.java file instead of keeping the game rule in Game.java as requested. Pathfinding is also inside of the Enemy class which is not similar to Player.java but is understandable since all subclass rely on the same pathfinder. 
+List of ememy should be in Game.java instead. collision (save, move, restore) and the enemy-touches-player check to live in Game, and for path following to go into a shared PathFollower
+
+It broke pathfinding and path follower. Sprite get stuck and cant move on water tile. Path following does not work at all for enemy type. Mouse pathfinding sometime works but it also broke on certain tiles shaking back and forth
+
+Path following is fully broken. On water tiles the sprite will get stuck. enemy is not chasing player at all.
+

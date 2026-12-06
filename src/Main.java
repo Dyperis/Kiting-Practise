@@ -51,6 +51,12 @@ public class Main {
             panel.addSprite(playerSprite);
             panel.setPlayerSprite(playerSprite);
 
+            // Spawn a couple of enemies so the A* chase is observable. They are
+            // registered with Game (the list owner) and drawn by the panel; each
+            // finds its own path to the player using the shared PathFollower.
+            game.addEnemy(new Enemy.Melee(map.getWidth() * 0.25, map.getHeight() * 0.25, 160.0));
+            game.addEnemy(new Enemy.Ranged(map.getWidth() * 0.75, map.getHeight() * 0.75, 120.0));
+
             // A normal decorated macOS window (green traffic-light button intact)
             // that opens maximized so the map fills the screen. setLocation-
             // RelToOrigin is omitted because it fights the maximize. A small

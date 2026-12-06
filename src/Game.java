@@ -1,4 +1,3 @@
-import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -10,24 +9,27 @@ public class Game {
 
     private Player player;
     // The world whose solid tiles (TileType.WALL) block movement. Game owns the
-    // collision rule: after the player moves, if its hitbox overlaps a wall
-    // tile the move is undone. Null means free movement with no collision.
+    // collision rule: after an actor moves, if its hitbox overlaps a wall tile
+    // the move is undone. Null means free movement with no collision.
     private GameMap map;
-    // private int level;
-    // private Projectile projectile;
-    // private String status;
+
+    // Every live enemy. Game is the single owner of this list; the panel reads
+    // it (getEnemies) to draw them and the simulation advances them each tick.
+    private final List<Enemy> enemies = new ArrayList<>();
+
+    // True for the tick in which any enemy's hitbox overlapped the player's.
+    // Recomputed every update so the panel can flash/track a "hit" event.
+    private boolean touched = false;
 
     // Current steering scheme (defaults to keyboard so behavior is unchanged).
     private ControlMode mode = ControlMode.WASD;
-    // Where the player is heading in MOUSE mode; only used when hasTarget.
-    // targetX/targetY are the final clicked destination (also drive the guide
-    // line); the A* path from the player to that point is followed waypoint by
-    // waypoint via path/pathIndex. Recomputed on every setMouseTarget.
+    // Where the player is heading in MOUSE mode; targetX/targetY are the final
+    // clicked destination (they also drive the guide line). The A* route is
+    // owned by playerFollower, the same PathFollower the enemies use to chase.
     private double targetX;
     private double targetY;
     private boolean hasTarget = false;
-    private final List<Point2D.Double> path = new ArrayList<>();
-    private int pathIndex = 0;
+    private final PathFollower playerFollower = new PathFollower();
 
     public Game(Player player) {
         this.player = player;
@@ -41,6 +43,22 @@ public class Game {
 
     public Player getPlayer() {
         return  this.player;
+    }
+
+    // The live enemies, for the panel to render and for tests to inspect.
+    public List<Enemy> getEnemies() {
+        return this.enemies;
+    }
+
+    // Registers an enemy with the simulation. Returns it for convenience.
+    public Enemy addEnemy(Enemy enemy) {
+        enemies.add(enemy);
+        return enemy;
+    }
+
+    // True if an enemy is currently overlapping the player this tick.
+    public boolean isTouched() {
+        return this.touched;
     }
 
     // Getters the GamePanel uses to render the mouse-move guide line.
@@ -68,37 +86,13 @@ public class Game {
     }
 
     // Records a click-to-move destination (panel/world pixel coordinates) and
-    // plans the route to it with A*. hasTarget stays false if no route exists.
+    // hands it to the player's PathFollower, which plans the A* route on its
+    // next update tick.
     public void setMouseTarget(double x, double y) {
         this.targetX = x;
         this.targetY = y;
         this.hasTarget = true;
-        recomputePath();
-    }
-
-    /*
-     * Asks Pathfinder for an A* route (footprint-aware, around solid tiles) from
-     * the player's current position to (targetX, targetY), then stores just the
-     * waypoints to follow. findPath returns the player's current center at index
-     * 0, so we keep entries 1..n. An empty route means the destination is
-     * unreachable (or already occupied), so we drop the target. With no map there
-     * is nothing to search, so we fall back to a straight line to the target.
-     */
-    private void recomputePath() {
-        path.clear();
-        pathIndex = 0;
-        if (map == null) {
-            path.add(new Point2D.Double(targetX, targetY));
-            return;
-        }
-        List<Point2D.Double> found =
-                Pathfinder.findPath(map, player.getHitbox(), targetX, targetY);
-        for (int i = 1; i < found.size(); i++) {
-            path.add(found.get(i));
-        }
-        if (path.isEmpty()) {
-            hasTarget = false;
-        }
+        playerFollower.setGoal(x, y);
     }
 
     /*
@@ -106,11 +100,11 @@ public class Game {
      * Called continuously by the GamePanel timer (not tied to key presses),
      * so the game never pauses when the player is idle.
      *
-     * The player performs its own movement; Game adds the collision rule. After
-     * a move is applied, we ask the map whether the player's hitbox now overlaps
-     * any solid (WALL) tile (GameMap.collidesWithSolid, which uses
-     * Hitbox.overlaps against each wall tile's hitbox). If it does, that
-     * movement is rolled back, so the player can't move into or through walls.
+     * Order: (1) move the player, (2) advance every enemy (each chases via its
+     * own PathFollower), (3) resolve collisions. Enemy path-following already
+     * avoids walls internally (PathFollower's save/move/restore), so here we
+     * only roll the player back out of walls it might have entered this tick
+     * and record whether any enemy made contact.
      */
     public void update(double dt, int xChange, int yChange) {
         // Effective speed = baseSpeed * terrain factor. The factor is chosen
@@ -133,32 +127,29 @@ public class Game {
         double moveDt = dt * factor;
 
         if (mode == ControlMode.MOUSE) {
-            // Follow the A* route one waypoint at a time: head for the current
-            // waypoint, advance only once it is truly reached, and finish when
-            // the last waypoint is consumed. (The Pathfinder route already avoids
-            // walls, so the rollback below only guards against edge cases.)
+            // The player follows the A* route through the shared PathFollower,
+            // exactly like the enemies. hasTarget tracks whether a route is
+            // still being walked.
             if (hasTarget) {
-                Point2D.Double waypoint = path.get(pathIndex);
-                double startX = player.getX();
-                double startY = player.getY();
-                boolean reached = !player.moveTowards(waypoint.x, waypoint.y, moveDt);
-                // Undo the move if it pushed the player into a wall.
-                if (map != null && map.collidesWithSolid(player.getHitbox())) {
-                    player.moveTowards(startX, startY, moveDt);
-                    reached = false;
-                }
-                if (reached) {
-                    pathIndex++;
-                    if (pathIndex >= path.size()) {
-                        hasTarget = false;
-                    }
-                }
+                playerFollower.update(map, player, moveDt);
+                hasTarget = playerFollower.hasGoal();
             }
         } else {
             player.movePlayer(xChange, yChange, moveDt);
             // Undo the move if it pushed the player into a wall.
             if (map != null && map.collidesWithSolid(player.getHitbox())) {
                 player.movePlayer(-xChange, -yChange, moveDt);
+            }
+        }
+
+        // Advance enemies (each chases the player with its own PathFollower) and
+        // detect contact. A touched flag is raised if any enemy box overlaps the
+        // player's box on this tick.
+        touched = false;
+        for (Enemy enemy : enemies) {
+            enemy.update(map, player, dt);
+            if (player.getHitbox().overlaps(enemy.getHitbox())) {
+                touched = true;
             }
         }
     }

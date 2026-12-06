@@ -85,3 +85,10 @@ JUnit TODO
 Own Hitbox class instead of Rectangle2D.Double: controls whether touching edges count as overlap, and adds the tile-range method that wall collision needs
 
 DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixels, scale = smaller ratio, black bars, the map pre-drawn into an image to get rid of the seams), and MAP_03 at 44×24 with gaps at least 2 tiles wide so players can tell where they fit. Mark the old "25 x 17 for 800 px" entry as superseded.
+
+### Rejected: first enemy implementation (Step 7)
+- **What happened:** I rejected Qwen's changes because it put all of the enemy logic in Enemy.java, including the collision check and the enemy-touches-player check. My prompt asked for those game rules to stay in Game.java, the same way the player's movement is checked there, and for the waypoint following to go into a shared PathFollower class.
+- **What was acceptable:** having each enemy request its own path from Pathfinder inside Enemy. This doesn't match Player.java, which never pathfinds on its own, but it makes sense: every enemy type chases the player, so they all need the same pathfinding call.
+- **Why it matters:** if collision lives inside Enemy, the player and enemies follow two separate copies of the rule, and a fix to one can miss the other.
+- **Next step:** re-prompted with an explicit split: Enemy only stores its state and moves, PathFollower follows waypoints, and Game applies collision and contact for every entity.
+
