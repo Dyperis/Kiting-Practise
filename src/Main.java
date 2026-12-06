@@ -31,7 +31,7 @@ public class Main {
             // Build the world from the first text map, then create the player
             // spawning at the center of that map (in pixels). The game
             // advances the player; the panel just paints.
-            GameMap map = GameMap.fromText(Maps.MAP_02);
+            GameMap map = GameMap.fromText(Maps.MAP_03);
             Player player = new Player(map.getWidth() / 2.0, map.getHeight() / 2.0);
             // Game is given the map so it owns wall-collision: it stops the
             // player from moving into solid tiles.
@@ -51,11 +51,15 @@ public class Main {
             panel.addSprite(playerSprite);
             panel.setPlayerSprite(playerSprite);
 
-            // Set up the frame parameters and make visible
+            // A normal decorated macOS window (green traffic-light button intact)
+            // that opens maximized so the map fills the screen. setLocation-
+            // RelToOrigin is omitted because it fights the maximize. A small
+            // minimum size keeps the scale-to-fit view usable when un-maximized
+            // (the F key toggles maximized/normal; Esc quits).
             frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-            frame.setSize(800, 600);
-            frame.setLocationRelativeTo(null);
+            frame.setMinimumSize(new Dimension(640, 400));
             frame.add(panel);
+            frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
             frame.setVisible(true);
 
             // The panel must have keyboard focus or its KeyListener (WASD)

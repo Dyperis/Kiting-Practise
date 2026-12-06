@@ -1,5 +1,7 @@
 import javax.swing.*;
 import java.awt.*;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -31,6 +33,10 @@ class GamePanel extends JPanel {
     private PixelSprite playerSprite;
     // The tile grid painted as the world background (may be null until set)
     private GameMap gameMap;
+    // Rasterized map (mapWidth x mapHeight), drawn once at scale 1 and blitted
+    // each frame. Drawing the tiles into a single seamless image removes the
+    // hairline gaps that appear when many fractional-scaled fillRects abut.
+    private BufferedImage mapImage;
 
     // Tracks which movement keys are currently held down (WASD)
     private boolean up;
@@ -41,6 +47,18 @@ class GamePanel extends JPanel {
     // Bottom control-mode toggle (WASD vs MOUSE)
     private JButton wasdButton;
     private JButton mouseButton;
+    // The SOUTH bar itself, kept so the view can subtract its height and
+    // avoid hiding the map behind it.
+    private JComponent bottomBar;
+
+    // Scale-to-fit transform recomputed every paint: the whole map is shrunk/
+    // enlarged to fit the view (panel minus the bottom bar) and centered in it.
+    // Game logic always stays in map pixels (32 px tiles); only the drawing is
+    // scaled. offsetX/offsetY are the top-left of the scaled map within the
+    // view; scale is the uniform factor applied to both axes.
+    private double scale = 1.0;
+    private double offsetX;
+    private double offsetY;
 
     public GamePanel(Color color, Game game) {
         this.game = game;
@@ -59,17 +77,25 @@ class GamePanel extends JPanel {
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
                 if (game.getMode() == Game.ControlMode.MOUSE) {
-                    // World coordinates equal panel pixel coordinates, so the
-                    // click point is directly the destination to head toward.
-                    game.setMouseTarget(e.getX(), e.getY());
+                    // The drawing is scaled and centered via scale/offset, so
+                    // undo that transform to turn the screen click back into a
+                    // world (map-pixel) coordinate to head toward.
+                    game.setMouseTarget((e.getX() - offsetX) / scale,
+                            (e.getY() - offsetY) / scale);
                 }
             }
         });
 
-        // Listen for WASD input so the player can be controlled
+        // Listen for WASD input (and Esc-to-quit) so the player can be controlled
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
+                if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
+                    System.exit(0);
+                }
+                if (e.getKeyCode() == KeyEvent.VK_F) {
+                    toggleMaximized();
+                }
                 handleKey(e.getKeyCode(), true);
             }
 
@@ -80,7 +106,8 @@ class GamePanel extends JPanel {
         });
 
         // Build the bottom control-mode toggle bar.
-        add(buildModeSelector(), BorderLayout.SOUTH);
+        bottomBar = buildModeSelector();
+        add(bottomBar, BorderLayout.SOUTH);
 
         // Start in WASD and reflect that in the buttons.
         updateModeButtons();
@@ -154,9 +181,29 @@ class GamePanel extends JPanel {
         this.playerSprite = s;
     }
 
-    // Registers the tile grid to paint as the world background.
+    // Registers the tile grid to paint as the world background and bakes it
+    // into mapImage. The image only changes with the map, so it is rebuilt
+    // here (not every frame).
     public void setGameMap(GameMap map) {
         this.gameMap = map;
+        rebuildMapImage();
+    }
+
+    /*
+     * F key handler: toggles the containing window between maximized and
+     * normal size. The scale-to-fit view recomputes on the next paint, so it
+     * adapts to either size automatically. Does nothing if the panel is not
+     * inside a Window (e.g. in a headless test).
+     */
+    private void toggleMaximized() {
+        Window w = SwingUtilities.getWindowAncestor(this);
+        if (!(w instanceof JFrame)) {
+            return;
+        }
+        JFrame frame = (JFrame) w;
+        boolean maximized = (frame.getExtendedState()
+                & Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH;
+        frame.setExtendedState(maximized ? Frame.NORMAL : Frame.MAXIMIZED_BOTH);
     }
 
     /*
@@ -184,7 +231,14 @@ class GamePanel extends JPanel {
                         g2.setColor(new Color(52, 120, 190)); // water blue
                         break;
                     case WALL:
-                        g2.setColor(new Color(70, 70, 78));   // stone gray
+                        // Walls that form the map border (first/last row or
+                        // column) read as black; interior walls stay stone gray.
+                        if (r == 0 || r == gameMap.getRows() - 1
+                                || c == 0 || c == gameMap.getCols() - 1) {
+                            g2.setColor(Color.BLACK);
+                        } else {
+                            g2.setColor(new Color(70, 70, 78)); // stone gray
+                        }
                         break;
                     case BUSH:
                         g2.setColor(new Color(28, 92, 40));   // dense green
@@ -199,6 +253,23 @@ class GamePanel extends JPanel {
         }
         // Restore the caller's color so painting sprites is unaffected.
         g2.setColor(original);
+    }
+
+    /*
+     * Bakes the current gameMap into mapImage by running the existing drawMap
+     * code into a fresh BufferedImage at scale 1 (one pixel per map pixel).
+     * TYPE_INT_RGB so the background is opaque. Called only from setGameMap.
+     */
+    private void rebuildMapImage() {
+        if (gameMap == null) {
+            mapImage = null;
+            return;
+        }
+        mapImage = new BufferedImage(gameMap.getWidth(), gameMap.getHeight(),
+                BufferedImage.TYPE_INT_RGB);
+        Graphics2D mg = mapImage.createGraphics();
+        drawMap(mg);
+        mg.dispose();
     }
 
     // Translate the held-key flags into a -1/0/1 x delta.
@@ -243,15 +314,67 @@ class GamePanel extends JPanel {
         this.sprites.add(s);
     }
 
+    /*
+     * Recomputes the scale-to-fit transform for the whole map. The view is the
+     * panel minus the bottom control bar (so the map is never hidden behind it).
+     * scale picks the smaller of the horizontal/vertical fit factors so the
+     * entire map stays visible; offsetX/offsetY then center the scaled map in
+     * the remaining space. Game logic is untouched (still 32 px tiles); only
+     * the drawing is transformed.
+     */
+    private void updateView(int viewW, int viewH) {
+        double mapWidth = gameMap != null ? gameMap.getWidth() : 0;
+        double mapHeight = gameMap != null ? gameMap.getHeight() : 0;
+        if (mapWidth <= 0 || mapHeight <= 0 || viewW <= 0 || viewH <= 0) {
+            scale = 1.0;
+            offsetX = 0;
+            offsetY = 0;
+            return;
+        }
+        scale = Math.min(viewW / mapWidth, viewH / mapHeight);
+        offsetX = (viewW - mapWidth * scale) / 2.0;
+        offsetY = (viewH - mapHeight * scale) / 2.0;
+    }
+
     // Method that loops through all sprites and draws them every time repaint is called by the timer
     protected void paintComponent(Graphics g) {
         // This super call is required!
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
-        // Paint the tile grid first so sprites render on top of the terrain.
-        drawMap(g2);
-        // Loop through sprites and call draw on each
-        for (Sprite s : sprites) {
+
+        // Fill the whole panel black first so any letterbox area around the
+        // scaled map is solid black.
+        g2.setColor(Color.BLACK);
+        g2.fillRect(0, 0, getWidth(), getHeight());
+
+        // Visible play area excludes the bottom WASD/MOUSE bar.
+        int barH = bottomBar != null ? bottomBar.getHeight() : 0;
+        int viewW = getWidth();
+        int viewH = getHeight() - barH;
+
+        // Scale the whole map to fit the view and center it. Use nearest-neighbor
+        // so the pixel art stays sharp when scaled.
+        updateView(viewW, viewH);
+        Object interp = g2.getRenderingHint(
+                RenderingHints.KEY_INTERPOLATION);
+        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+
+        // Save the original transform so the world drawing (and Swing's SOUTH
+        // bar) is painted in screen coordinates afterward.
+        AffineTransform original = g2.getTransform();
+        g2.translate(offsetX, offsetY);
+        g2.scale(scale, scale);
+
+        // Blit the pre-rendered map image (drawn once at scale 1) instead of
+        // re-filling every tile this frame; the single scaled image has no
+        // seams. Sprites, guide and hitbox render on top of the terrain.
+        if (mapImage != null) {
+            g2.drawImage(mapImage, 0, 0, null);
+        }
+        // Loop through sprites and call draw on each.
+        for (int i = 0; i < sprites.size(); i++) {
+            Sprite s = sprites.get(i);
             s.draw(g2, s.getX(), s.getY(), getWidth(), getHeight());
         }
         // In MOUSE mode, draw a straight guide from the player to the clicked
@@ -261,6 +384,13 @@ class GamePanel extends JPanel {
         }
         // Debug: outline the player's collision box on top of everything.
         drawDebugHitbox(g2);
+
+        // Restore the prior transform (and interpolation hint) so Swing's own
+        // components paint normally in screen coordinates.
+        g2.setTransform(original);
+        if (interp != null) {
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, interp);
+        }
     }
 
     /*

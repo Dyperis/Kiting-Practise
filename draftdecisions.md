@@ -83,3 +83,5 @@ JUnit TODO
 - Bush rule: does "you can't hit them" mean the player can't attack from a bush, or arrows can't hit enemies standing in one?
 
 Own Hitbox class instead of Rectangle2D.Double: controls whether touching edges count as overlap, and adds the tile-range method that wall collision needs
+
+DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixels, scale = smaller ratio, black bars, the map pre-drawn into an image to get rid of the seams), and MAP_03 at 44×24 with gaps at least 2 tiles wide so players can tell where they fit. Mark the old "25 x 17 for 800 px" entry as superseded.

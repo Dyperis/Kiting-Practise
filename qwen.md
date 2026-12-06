@@ -9,6 +9,53 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-06 — Fullscreen window with a scale-to-fit view
+
+Made the game open maximized and scale the entire map to fit any window size, so
+the map can be larger than the old 800x600 window without scrolling. Game logic
+stays in map pixels (32 px tiles); **only the drawing is scaled**. [`src/Main.java`](src/Main.java:1)
+and [`src/GamePanel.java`](src/GamePanel.java:1) changed; `Pathfinder`, `Hitbox`,
+`GameMap`, `Maps`, `Player`, and all tests are untouched.
+
+- **`src/Main.java`** — Normal decorated macOS window (green traffic-light
+  fullscreen button intact) that opens maximized. Dropped the earlier
+  `setUndecorated(true)` and `frame.setSize(800, 600)`; kept
+  `frame.setExtendedState(JFrame.MAXIMIZED_BOTH)` and added
+  `frame.setMinimumSize(new Dimension(640, 400))` so it can't shrink to nothing.
+  Dropped `setLocationRelativeTo(null)` (fights the maximize). Already loaded
+  `Maps.MAP_03`.
+
+- **`src/GamePanel.java`** — Scale-to-fit view + pre-rendered map.
+  - New fields `double scale`, `offsetX`, `offsetY` (scale defaults to `1.0` so
+    a click before the first paint can't divide by zero), plus a
+    `BufferedImage mapImage`.
+  - New `updateView(viewW, viewH)`: `viewW = getWidth()`, `viewH = getHeight()`
+    minus the bottom WASD/MOUSE bar height; `scale = min(viewW/mapW, viewH/mapH)`;
+    `offsetX/Y` center the scaled map. Guards null/empty map by leaving the
+    identity transform.
+  - `setGameMap` now bakes the map once via `rebuildMapImage()`, which runs the
+    existing `drawMap` into a `TYPE_INT_RGB` image at scale 1. This removes the
+    hairline seams that appeared from many fractional-scaled `fillRect`s abutting.
+    Rebuilt only when the map changes, not every frame.
+  - `paintComponent` fills black, sets `KEY_INTERPOLATION = NEAREST_NEIGHBOR`,
+    saves the `AffineTransform`, applies `translate(offsetX, offsetY)` +
+    `scale(scale, scale)`, then blits `g2.drawImage(mapImage, 0, 0, null)` and
+    paints sprites / `drawMouseGuide` / `drawDebugHitbox` on top, then restores
+    the saved transform (Swing's SOUTH bar is unaffected). Sprite loop is indexed.
+  - Mouse click converts screen→world with `(e.getX() - offsetX) / scale` and
+    `(e.getY() - offsetY) / scale` before `setMouseTarget` (unchanged from prior).
+  - `drawMap` (now feeding the cached image) paints `WALL` tiles on the map border
+    (row 0, last row, col 0, last col) in black; interior walls stay stone gray.
+  - Keys: Esc calls `System.exit(0)`; F calls `toggleMaximized()`, which flips the
+    ancestor `JFrame` between `Frame.NORMAL` and `Frame.MAXIMIZED_BOTH` (the
+    scale-to-fit view recomputes on the next paint).
+  - `PixelSprite.draw` ignores its `frameW`/`frameH` args (no clamp/clip), so the
+    scaled/translated world coords are fine with no change.
+
+Compiled cleanly with `javac -d out -cp lib/junit-platform-console-standalone.jar src/*.java` (EXIT=0).
+
+---
+
 ## 2026-12-05 — Wired the existing A* into mouse (click-to-move) control
 
 The MOUSE control scheme previously drove the player in a straight line toward
