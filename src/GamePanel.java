@@ -1,4 +1,5 @@
 import javax.swing.*;
+import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
@@ -6,6 +7,9 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
+import java.io.File;
+import java.io.IOException;
 import java.util.ArrayList;
 
 /**
@@ -43,6 +47,20 @@ class GamePanel extends JPanel {
     private boolean down;
     private boolean left;
     private boolean right;
+
+    // ---- Player attack (homing arrow) --------------------------------------
+    // Draw scale of the arrow sprite: 32x32 painted at 2x, like the other
+    // sprites in this project.
+    private static final int ARROW_SCALE = 2;
+    // The arrow texture (assets/PlayerArrow.png, points right), loaded once at
+    // construction. Null if the file is missing, in which case arrows just
+    // aren't drawn.
+    private BufferedImage arrowImage;
+    // The most recent mouse position in panel (screen) coordinates, tracked by
+    // a MouseMotionListener. The attack key converts it to map coordinates
+    // with the same offset/scale undo the click-to-move handler uses.
+    private int mouseScreenX;
+    private int mouseScreenY;
 
     // Bottom control-mode toggle (WASD vs MOUSE)
     private JButton wasdButton;
@@ -86,6 +104,29 @@ class GamePanel extends JPanel {
             }
         });
 
+        // Track the last mouse position (panel coordinates) so the attack key
+        // knows where the cursor is aiming between clicks.
+        addMouseMotionListener(new MouseMotionAdapter() {
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                mouseScreenX = e.getX();
+                mouseScreenY = e.getY();
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                mouseScreenX = e.getX();
+                mouseScreenY = e.getY();
+            }
+        });
+
+        // Load the arrow texture once (tolerates a missing file).
+        try {
+            arrowImage = ImageIO.read(new File("assets/PlayerArrow.png"));
+        } catch (IOException e) {
+            arrowImage = null;
+        }
+
         // Listen for WASD input (and Esc-to-quit) so the player can be controlled
         addKeyListener(new KeyAdapter() {
             @Override
@@ -95,6 +136,11 @@ class GamePanel extends JPanel {
                 }
                 if (e.getKeyCode() == KeyEvent.VK_F) {
                     toggleMaximized();
+                }
+                // Attack: A in MOUSE mode (movement is the mouse there), Space
+                // in WASD mode (where A is the left-movement key).
+                if (e.getKeyCode() == attackKey()) {
+                    attackNow();
                 }
                 handleKey(e.getKeyCode(), true);
             }
@@ -314,6 +360,48 @@ class GamePanel extends JPanel {
         this.sprites.add(s);
     }
 
+    // The key that fires the attack in the current control mode: A while in
+    // MOUSE mode, Space while in WASD mode (A moves left there).
+    private int attackKey() {
+        return game.getMode() == Game.ControlMode.MOUSE
+                ? KeyEvent.VK_A : KeyEvent.VK_SPACE;
+    }
+
+    // Fires the player's attack, converting the last tracked mouse position
+    // from panel (screen) pixels to map pixels with the same transform undo
+    // the click-to-move handler uses. All firing rules live in Game.
+    private void attackNow() {
+        game.tryAttack((mouseScreenX - offsetX) / scale,
+                (mouseScreenY - offsetY) / scale);
+    }
+
+    /*
+     * Paints every in-flight arrow. The caller's transform is already the
+     * world-space scale-to-fit one, so arrows draw directly in map pixels.
+     * Each 32x32 texture points right; it is painted at 2x, centered on the
+     * arrow's position and rotated by atan2(dy, dx) toward its target so the
+     * tip always leads. The rotation happens around the arrow's center:
+     * translate there, rotate, then draw the sprite offset by half its size.
+     */
+    private void drawArrows(Graphics2D g2) {
+        if (arrowImage == null) {
+            return;
+        }
+        java.util.List<Arrow> arrows = game.getArrows();
+        int w = arrowImage.getWidth() * ARROW_SCALE;
+        int h = arrowImage.getHeight() * ARROW_SCALE;
+        for (int i = 0; i < arrows.size(); i++) {
+            Arrow arrow = arrows.get(i);
+            double dx = arrow.getTarget().getX() - arrow.getX();
+            double dy = arrow.getTarget().getY() - arrow.getY();
+            AffineTransform saved = g2.getTransform();
+            g2.translate(arrow.getX(), arrow.getY());
+            g2.rotate(Math.atan2(dy, dx));
+            g2.drawImage(arrowImage, -w / 2, -h / 2, w, h, null);
+            g2.setTransform(saved);
+        }
+    }
+
     /*
      * Recomputes the scale-to-fit transform for the whole map. The view is the
      * panel minus the bottom control bar (so the map is never hidden behind it).
@@ -372,16 +460,31 @@ class GamePanel extends JPanel {
         if (mapImage != null) {
             g2.drawImage(mapImage, 0, 0, null);
         }
-        // Loop through sprites and call draw on each.
+        // Loop through sprites and call draw on each. While the player is
+        // concealed in a bush, the player sprite is painted at 50% alpha so the
+        // hiding is visible on screen; every other sprite (and all enemies) draw
+        // fully opaque as usual.
+        boolean playerHidden = game.isPlayerHidden();
+        AlphaComposite opaque = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f);
+        AlphaComposite faded = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f);
         for (int i = 0; i < sprites.size(); i++) {
             Sprite s = sprites.get(i);
+            if (playerHidden && s == playerSprite) {
+                g2.setComposite(faded);
+            }
             s.draw(g2, s.getX(), s.getY(), getWidth(), getHeight());
+            if (playerHidden && s == playerSprite) {
+                g2.setComposite(opaque);
+            }
         }
         // Draw every live enemy (sprite + red hitbox outline). Enemies live in
         // the Game and follow their own A* chase paths; the panel only renders.
-        for (Enemy enemy : game.getEnemies()) {
+        for (int i = 0; i < game.getEnemies().size(); i++) {
+            Enemy enemy = game.getEnemies().get(i);
             enemy.draw(g2);
         }
+        // Draw every in-flight homing arrow, rotated to face its target.
+        drawArrows(g2);
         // In MOUSE mode, draw a straight guide from the player to the clicked
         // target so the player sees where they are heading (no path finding).
         if (game.getMode() == Game.ControlMode.MOUSE && game.isHasTarget()) {

@@ -1,5 +1,6 @@
 import javax.swing.*;
 import java.awt.*;
+import java.util.Random;
 
 /**
  * Main class
@@ -54,8 +55,16 @@ public class Main {
             // Spawn a couple of enemies so the A* chase is observable. They are
             // registered with Game (the list owner) and drawn by the panel; each
             // finds its own path to the player using the shared PathFollower.
-            game.addEnemy(new Enemy.Melee(map.getWidth() * 0.25, map.getHeight() * 0.25, 160.0));
-            game.addEnemy(new Enemy.Ranged(map.getWidth() * 0.75, map.getHeight() * 0.75, 120.0));
+            // Each enemy starts on a random ground tile where its whole hitbox
+            // fits, at least 8 tiles away from the player.
+            Random rng = new Random();
+            double minDist = 8 * map.getTileSize();
+            Enemy melee = new Enemy.Melee(0, 0, 160.0);
+            placeRandomly(melee, map, rng, player.getX(), player.getY(), minDist);
+            game.addEnemy(melee);
+            Enemy ranged = new Enemy.Ranged(0, 0, 120.0);
+            placeRandomly(ranged, map, rng, player.getX(), player.getY(), minDist);
+            game.addEnemy(ranged);
 
             // A normal decorated macOS window (green traffic-light button intact)
             // that opens maximized so the map fills the screen. setLocation-
@@ -72,5 +81,37 @@ public class Main {
             // never fires, so the player would be uncontrollable.
             panel.requestFocusInWindow();
         });
+    }
+
+    /*
+     * Moves the enemy to the center of a random GROUND tile where its whole
+     * hitbox is clear of walls and that is at least minDist pixels from
+     * (avoidX, avoidY). Border rows and columns are skipped. Gives up after
+     * 1000 tries and leaves the enemy where it is.
+     */
+    private static void placeRandomly(Enemy enemy, GameMap map, Random rng,
+                                      double avoidX, double avoidY, double minDist) {
+        int tile = map.getTileSize();
+        double startX = enemy.getX();
+        double startY = enemy.getY();
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            int row = 1 + rng.nextInt(map.getRows() - 2);
+            int col = 1 + rng.nextInt(map.getCols() - 2);
+            if (map.getTile(row, col) != TileType.GROUND) {
+                continue;
+            }
+            double cx = col * tile + tile / 2.0;
+            double cy = row * tile + tile / 2.0;
+            double dx = cx - avoidX;
+            double dy = cy - avoidY;
+            if (Math.sqrt(dx * dx + dy * dy) < minDist) {
+                continue;
+            }
+            enemy.setPosition(cx, cy);
+            if (!map.collidesWithSolid(enemy.getHitbox())) {
+                return;
+            }
+        }
+        enemy.setPosition(startX, startY);
     }
 }

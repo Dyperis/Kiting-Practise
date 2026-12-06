@@ -345,3 +345,41 @@ It broke pathfinding and path follower. Sprite get stuck and cant move on water 
 
 Path following is fully broken. On water tiles the sprite will get stuck. enemy is not chasing player at all.
 
+Problems was A* recalculate the path again every single tics, so enemy never actually start moving since their path keep changing. This was fix by adding a seperate tics before a* recompute again. Now we can add Bush to the game. 
+
+Make TileType BUSH hide the player from enemies. When the player vanishes, enemies go to where they last saw the player, then wait there.
+
+- hidden = the tile under the player's CENTER is BUSH. computed fresh every tick, no timer
+- every tick the player is NOT hidden, Game saves lastSeenX/lastSeenY = player center
+- if the lastSeen tile is ever a BUSH, use the center of the nearest walkable non-bush tile next to it instead (check the 8 neighbors, pick the closest one)
+
+- Player or Game: add isHidden() using map.getTileAtPixel on the player center
+- Game: store lastSeenX, lastSeenY and wasHidden. when the player goes from visible to hidden, every enemy gets a new path to lastSeen right away (don't wait for the 0.4 s timer)
+- while hidden: enemy path target = lastSeen, not the player. when an enemy reaches the end of its path it stops and waits (empty PathFollower), no wandering
+- when the player goes from hidden to visible: every enemy repaths to the player right away, then back to the normal 0.4 s / tile-change rule
+- while hidden, enemy touching the player does NOT count as a hit
+- GamePanel: draw the player sprite at 50% transparent while hidden, so I can see it works
+
+Having enemies in front of the gate dont feel very fun. Because of that I change it so when you are in the bush enemy stop moving While the player is hidden, enemies stop moving. Bushes are a safe zone, balanced by having many more enemies that must all be killed to win, so the player has to use the terrain instead of just hiding. 
+
+Add the player's attack: a homing arrow (League auto-attack style). You pick an enemy and the arrow follows it until it hits.
+
+Settings:
+- attack key: A in MOUSE mode. in WASD mode A moves left, so the attack key there is Space
+- target = the enemy whose hitbox contains the mouse cursor, else the closest enemy within 48 px of the cursor. no enemy near the cursor -> nothing happens
+- range 600 px from player center to target center, checked when firing only
+- cooldown 1.0 s
+- can't shoot while moving: in WASD mode, no shot while any move key is held. in MOUSE mode, firing stops the player (clear the click-move path) and then shoots
+- can't shoot while hidden
+- line of sight: can only fire if no WALL is on the straight line from player to target (sample the line every 8 px with getTileAtPixel). once fired the arrow flies over walls, so it always hits
+- arrow speed 650 px/s (enemies are 120-160, so it always catches them)
+- no health yet: on hit, print "enemy hit" and remove the arrow. if the target is gone, remove the arrow
+
+Do:
+- new src/Arrow.java: x, y, speed, target Enemy, 8x8 hitbox centered on the arrow's tip. each tick turn toward the target's current center and move speed * dt. hit = arrow hitbox overlaps target hitbox
+- Game: attack cooldown timer, List<Arrow>, tryAttack(cursorX, cursorY) applying all the rules above, update all arrows each tick and remove the ones that hit
+- GamePanel: A (MOUSE mode) / Space (WASD mode) calls game.tryAttack with the cursor position converted to map coords (same offset/scale conversion as the click handler). track the last mouse position with a MouseMotionListener
+- draw each arrow with assets/PlayerArrow.png (32x32, points right) at 2x like the other sprites, rotated by Math.atan2(dy, dx) around the arrow's center, inside the scaled transform. load the image once
+- indexed for loops only, no for-each
+
+Don't: change Pathfinder, PathFollower, Hitbox, GameMap, Maps, the scaling code, enemy movement, or any test file. no health, no enemy attacks yet.

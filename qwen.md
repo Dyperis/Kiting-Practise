@@ -9,6 +9,159 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-06 — Homing-arrow auto-attack + build/test routine
+
+Two related changes: the player's ranged attack, and a reusable
+`build.sh` so the test file is always part of every compile.
+
+**Feature — homing arrow auto-attack (League style).** The player fires one
+arrow that locks onto an enemy and follows it until contact.
+
+- **New [`src/Arrow.java`](src/Arrow.java):** holds `x`, `y`, `speed`, the
+  locked `Enemy target`, and an 8×8 [`Hitbox`](src/Hitbox.java) centered on the
+  arrow's tip (`(x,y)` IS the tip). `update(dt)` re-aims at the target's *current*
+  center each tick, then steps `speed*dt` toward it (clamped to remaining
+  distance so a fast frame can't overshoot). `hasHit()` is the tip box overlapping
+  the target's hitbox. Pure logic, no Swing — testable headless.
+- **[`src/Game.java`](src/Game.java):** owns `List<Arrow> arrows`, an
+  `attackCooldown` timer (ticked in `update`), the remembered WASD input
+  (`lastXChange/lastYChange`, captured in `update`), and tuning constants
+  (cooldown 1.0 s, arrow speed 650 px/s, range 600 px, cursor pickup 48 px, LOS
+  sample step 8 px). New `getArrows()`. New `tryAttack(cursorX, cursorY)`
+  applies, in order: cooldown elapsed → not moving (WASD: a move key held; MOUSE:
+  just stop then shoot) → not hidden → a target at/near the cursor → within range
+  → clear line of sight; on success arms the cooldown and spawns an arrow from the
+  player center. `pickTarget` = enemy whose hitbox contains the cursor, else
+  closest enemy center within 48 px (null otherwise). `hasLineOfSight` samples
+  the player→target segment every ~8 px with `GameMap.getTileAtPixel`, blocked by
+  any `WALL` (null map = always clear). `update` now advances every arrow and
+  removes ones whose target left the enemy list or that hit (printing
+  `enemy hit`). No damage yet; nothing else removed.
+- **[`src/GamePanel.java`](src/GamePanel.java):** loads `assets/PlayerArrow.png`
+  once; a `MouseMotionListener` tracks the last cursor screen position; the attack
+  key — **A in MOUSE mode, Space in WASD** (A moves left there) — converts that
+  position to map pixels with the same `(px - offset)/scale` undo the click-move
+  handler uses and calls `game.tryAttack`. `drawArrows` paints each arrow at 2×
+  inside the existing scaled transform, rotated by `atan2(dy,dx)` around the
+  arrow's own center (translate→rotate→draw offset by half size) so the right-pointing
+  sprite tip always leads.
+- Untouched, per spec: Pathfinder, PathFollower, Hitbox, GameMap, Maps, the
+  scale-to-fit view code, enemy movement, all test files.
+
+**Process — `build.sh` (+ `.clinerules` rule).** This is a plain `javac` project
+whose JUnit 5 suite (`src/JUnitTest.java`) lives in the same `src/` folder and
+needs `lib/junit-platform-console-standalone-6.1.3.jar` on the classpath. I had
+been compiling with `javac src/*.java` minus the test, which silently drops the
+test file (its `org.junit` imports always fail without that jar). `build.sh`
+compiles **all** `src/*.java` against the lib jar then runs the suite; `./build.sh
+compile` is compile-only. Verified: compiles clean and **11/11 tests pass**.
+Registered in `.clinerules` so the test file is part of every future build.
+
+## 2026-12-06 — Enemies stop while the player is hidden (manual change, not by Qwen)
+
+This change was made outside Qwen (by me, with Claude's help). It replaces the
+"last-seen" behavior from the Bush stealth entry below.
+
+- **Why:** bushes are meant to be a safe zone. The game will have many more
+  enemies that all have to be killed to win, so the player has to use the
+  terrain instead of just hiding. Enemies walking to the last-seen spot made
+  bushes much weaker than intended.
+- **`src/Enemy.java`** — `update(map, player, hidden, dt)` returns immediately
+  while `hidden` is true: no new target, no movement. The old route is kept.
+- **`src/Game.java`** — removed `lastSeenX`/`lastSeenY`, `lastSeenTarget()`, and
+  the re-path to the last-seen spot when the player hides. Kept the immediate
+  re-path to the player when they leave the bush. The two for-each loops over
+  `enemies` in `update` are now indexed loops.
+- Unchanged: hidden = the tile under the player's center is BUSH; no contact
+  hits while hidden; the player sprite is drawn at 50% alpha while hidden.
+
+## 2026-12-06 — Bush stealth: BUSH tiles hide the player; enemies converge on last-seen
+
+Feature: a player standing on a `TileType.BUSH` tile is hidden from enemies. When
+the player vanishes, every enemy immediately re-paths to where it last saw the
+player, walks there, then stops and waits (no wandering). Touching a hidden
+player does not register as a hit, and the player sprite is drawn at 50% alpha
+while concealed so the mechanic is visible.
+
+Rules implemented (per spec):
+- **Hidden test:** the single tile under the player's CENTER is `BUSH`, computed
+  fresh every tick (no timer/hysteresis) via [`Game.isHidden()`](src/Game.java:92).
+- **Last-seen:** while NOT hidden, `Game` saves `lastSeenX/lastSeenY` = player
+  center every tick. If the saved tile is ever a `BUSH`, enemies aim at the center
+  of the nearest walkable, non-bush tile among the 8 neighbors
+  ([`Game.lastSeenTarget()`](src/Game.java:108)).
+- **Immediate repath:** visible→hidden makes every enemy `repathTo(lastSeen)`
+  right away (bypassing the 0.4s / `RECOMPUTE_INTERVAL` cadence); hidden→visible
+  makes every enemy `repathTo(player)` right away, then the normal cadence resumes.
+- **While hidden:** enemy path target stays `lastSeen`; on reaching the route's end
+  the follower's goal clears and the enemy waits (empty `PathFollower` path).
+- **No hits while hidden:** the `touched` overlap check is gated on `!hidden`.
+
+Changes:
+- [`src/GameMap.java`](src/GameMap.java): added `getTileAtPixel(px, py)` — the
+  `TileType` for a world-pixel point (null when off-map), the primitive `isHidden`
+  builds on.
+- [`src/Game.java`](src/Game.java): added fields `lastSeenX/lastSeenY`,
+  `wasHidden`, `hidden`; methods `isHidden()`, `isPlayerHidden()` and the private
+  `lastSeenTarget()`; constructors seed `lastSeen` to the player's start; `update`
+  now computes `hidden`, refreshes `lastSeen`, fires immediate repaths on both
+  transitions, passes `hidden` into `Enemy.update`, and suppresses `touched` while
+  hidden.
+- [`src/Enemy.java`](src/Enemy.java): `update(...)` gained a `hidden` flag — when
+  hidden it skips `setTarget` so the existing last-seen route is walked to its end
+  and then the enemy holds; added `repathTo(x, y)` to force an instant re-plan via
+  `PathFollower.setGoal`.
+- [`src/GamePanel.java`](src/GamePanel.java): while `game.isPlayerHidden()`, the
+  player `PixelSprite` is painted under `AlphaComposite` 0.5 (other sprites and
+  enemies stay fully opaque).
+
+Verified with `javac` across all `src/*.java` (excluding the JUnit test), exit 0.
+
+---
+
+## 2026-12-06 — Fixed broken enemy path following (no chase + stuck on water/walls)
+
+Bug report: "Path following is fully broken. On water tiles the sprite will get
+stuck. enemy is not chasing player at all." Diagnosed empirically with headless
+harnesses and fixed three root causes in [`src/PathFollower.java`](src/PathFollower.java)
+and [`src/Enemy.java`](src/Enemy.java). No game/feature behavior changed beyond
+the chase correctness.
+
+1. **Enemies weren't chasing (frozen oscillation).** `Enemy.update` called
+   `follower.setGoal()` every tick, which reset the recompute cooldown to `0` and
+   forced A* to re-plan every frame. Each re-plan re-anchored the first waypoint
+   to the enemy's *own current tile center*, pulling it backward (traced as
+   `49.81 ↔ 48.00`) instead of advancing.
+   - Fix: added `setTarget(x,y)` that refreshes the goal coordinates **without**
+     resetting the cooldown, so the follower re-paths on its cadence and commits
+     to a forward route. `Enemy` now calls `setTarget` (not `setGoal`). Tightened
+     `RECOMPUTE_INTERVAL` from 15 → 8 so chasers stay responsive.
+
+2. **Stuck on water tiles.** The freshly planned route's first waypoint is the
+   aligned anchor of the mover's own tile, which can sit a few pixels *behind* an
+   off-center mover; chasing it made the enemy keep snapping back to the current
+   river tile instead of crossing.
+   - Fix: added `pruneLeadingWaypoints()` (`BACKWARD_PRUNE = 20px` ≈ half a tile)
+     to skip leading waypoints that are at/behind the mover, so it always heads
+     for a point genuinely ahead. The final goal waypoint is never pruned.
+
+3. **Freezes on wall corners / river edges.** Tile-based A* reserves only
+   whole-tile footprints, but a 24×30 pixel hitbox pokes into a neighbouring wall
+   tile when off-center. The naive "step then undo the whole step on collision"
+   looped forever (move → collide → restore → repeat).
+   - Fix: rewrote `step()` to use **axis-separated sliding** via `slideAxis()` —
+     on a collision it restores, then retries X and Y independently so the actor
+     slides along walls; it advances the waypoint when arrived (`ARRIVE_EPS = 0.6`)
+     or fully boxed (both axes blocked), letting the next recompute reroute
+     instead of grinding in place.
+
+Verified: `javac` clean on all sources; all **11 `JUnitTest` cases pass** (no test
+changed). Headless harnesses confirmed Melee reaches an idle player and crosses
+water, the Player MOUSE click-to-move still arrives, Ranged holds its 100–180 band,
+and an 8-enemy mix runs without crashes.
+
+---
+
 ## 2026-12-06 — Enemy classes (Melee + Ranged) that A*-chase the player
 
 Added hostile enemies that use the **same A\* pathfinding** as the mouse-controlled

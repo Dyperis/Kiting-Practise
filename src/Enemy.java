@@ -107,20 +107,41 @@ public abstract class Enemy implements PathFollower.Mover {
     // ---- Update ----
 
     /**
-     * Advances this enemy one tick: ask {@link #computeTarget} for the chase
-     * goal, then let the shared follower plan and step toward it.
+     * Advances this enemy one tick.
+     *
+     * When the player is VISIBLE ({@code hidden == false}) this behaves exactly
+     * as before: ask {@link #computeTarget} for the chase goal, refresh the
+     * follower's target (without forcing a per-frame re-plan), and step.
+     *
+     * When the player is HIDDEN (in a bush), the enemy stops where it is: no
+     * new target and no movement. Its old route is kept, and Game re-paths it
+     * to the player the moment the player leaves the bush.
      *
      * @param map    world for A* and wall collision (null = free movement)
-     * @param player the player being chased
+     * @param player the player being chased (used only when not hidden)
+     * @param hidden true while the player is concealed (bush): enemy stands still
      * @param dt     timestep in seconds
      */
-    public void update(GameMap map, Player player, double dt) {
+    public void update(GameMap map, Player player, boolean hidden, double dt) {
+        if (hidden) {
+            return;
+        }
         double[] goal = computeTarget(player);
         // Refresh the chase target WITHOUT forcing a per-frame A* re-plan: the
         // follower re-paths on its own cadence. setGoal every tick would snap the
         // first waypoint back to our current tile center and stall the chase.
         follower.setTarget(goal[0], goal[1]);
         follower.update(map, this, dt);
+    }
+
+    /**
+     * Immediately redirects this enemy to a new point (world pixels), bypassing
+     * the normal recompute cadence. Used on the hide/unhide transitions so the
+     * enemy re-paths the instant the player vanishes (toward last-seen) or
+     * reappears (toward the player), rather than waiting up to a full interval.
+     */
+    public void repathTo(double x, double y) {
+        follower.setGoal(x, y);
     }
 
     /**
@@ -184,7 +205,7 @@ public abstract class Enemy implements PathFollower.Mover {
 
         private static final String SPRITE = "assets/meleeGhostChaser.png";
         private static final double HITBOX_W = 24.0;
-        private static final double HITBOX_H = 30.0;
+        private static final double HITBOX_H = 48.0;
 
         public Melee(double x, double y, double speed) {
             super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE);

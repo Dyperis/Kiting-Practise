@@ -92,3 +92,29 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
 - **Why it matters:** if collision lives inside Enemy, the player and enemies follow two separate copies of the rule, and a fix to one can miss the other.
 - **Next step:** re-prompted with an explicit split: Enemy only stores its state and moves, PathFollower follows waypoints, and Game applies collision and contact for every entity.
 
+
+### Player attack is a homing arrow, not a skillshot (Step 8)
+- **Decision:** The player attacks like a League auto-attack. Press the attack key with the cursor on (or within 48 px of) an enemy, and an arrow flies at that enemy and turns toward it every tick until it hits.
+  - Attack key: A in MOUSE mode. Space in WASD mode, because A already moves left there.
+  - Range: 625 px from the player's center to the target's center, checked only when firing.
+  - Cooldown: 1 shot per 1.0 s.
+  - Can't shoot while moving: in WASD mode no shot while a move key is held; in MOUSE mode firing stops the click-move first, then shoots.
+  - Can't shoot while hidden in a bush.
+  - Line of sight: you can only fire if no wall is on the straight line to the target. Once fired, the arrow flies over walls.
+  - Arrow speed 650 px/s, faster than every enemy (120-160), so a fired arrow always lands.
+  - Arrow art: `assets/PlayerArrow.png` (32x32, points right), drawn at 2x and rotated toward its flight direction. Its hitbox is 8x8 at the tip and does not rotate.
+- **Why:**
+  - The challenge in this game is movement: staying out of reach while choosing when to stop and shoot. Aiming skillshots on top of that would make it a different game.
+  - "Can't shoot while moving" plus a 1 s cooldown makes every shot a decision: each stop to shoot is a moment enemies close in.
+  - Requiring line of sight keeps walls useful for both sides: you can break line of sight to escape, but you can't shoot through cover.
+  - An 8x8 hitbox that doesn't rotate is simple to check with the existing `Hitbox.overlaps`, and at that size nobody can tell it doesn't rotate.
+- **Alternatives considered:**
+  - Skillshot aimed at the cursor (the original Step 8 plan): rejected, because missing is about aim, not positioning.
+  - Arrows blocked by walls mid-flight: rejected, because a shot could miss after you committed to stopping, which feels unfair with a 1 s cooldown.
+  - A as the attack key in both modes: impossible, since A is move left in WASD mode.
+  - Ignoring the attack key while moving in MOUSE mode: rejected in favor of stop-and-shoot, which feels like League and still never shoots while moving.
+- **Consequences:**
+  - Changes the Step 8 plan ("aiming with mouse") and answers the open bush question: the player can't attack from a bush.
+  - No health yet: a hit only prints a message and removes the arrow. Damage comes with the health step.
+  - If the target dies or disappears before the arrow lands, the arrow is removed.
+  - JUnit: cooldown blocks a second shot within 1 s; no shot while hidden, moving, out of range, or without line of sight; the arrow reaches a moving target.

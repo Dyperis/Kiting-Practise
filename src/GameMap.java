@@ -76,6 +76,22 @@ public class GameMap {
         return tiles[row][col];
     }
 
+    /*
+     * Returns the TileType whose square region contains the world-pixel point
+     * (px, py). The tile is chosen by integer-division on TILE_SIZE (so the
+     * point's own cell is found with Math.floor). Out-of-map points have no
+     * tile, so this returns null and callers must null-check (e.g. isHidden
+     * treats null as "not a bush").
+     */
+    public TileType getTileAtPixel(double px, double py) {
+        int row = (int) Math.floor(py / TILE_SIZE);
+        int col = (int) Math.floor(px / TILE_SIZE);
+        if (!inBounds(row, col)) {
+            return null;
+        }
+        return tiles[row][col];
+    }
+
     // Overwrites the tile at a grid position.
     public void setTile(int row, int col, TileType type) {
         tiles[row][col] = type;

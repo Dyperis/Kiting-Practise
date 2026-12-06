@@ -1,0 +1,92 @@
+/**
+ * Arrow class
+ * A single homing projectile (League-of-Legends-style auto-attack). It is fired
+ * at one Enemy and, on every tick, turns to face that target's CURRENT center
+ * before moving straight at it, so it curves to keep following the enemy until
+ * contact. Because its speed (set when fired) exceeds every enemy's, it always
+ * eventually catches its target.
+ *
+ * The arrow carries no damage: the game layer reacts to a hit (see Game) by
+ * removing this arrow. It only knows how to advance itself and report whether
+ * its tip hitbox currently overlaps its target. If the target disappears, the
+ * arrow is considered dead too (the caller checks getTarget against the live
+ * enemy list).
+ *
+ * Geometry note: the arrow's (x, y) IS its tip. Its collision box is a small
+ * 8x8 square centered on that tip, so the arrow registers a hit when the very
+ * front of the sprite touches the enemy.
+ *
+ * @author Purdue CS
+ * @version December 6, 2026
+ */
+public class Arrow {
+    // The tip hitbox is a small square centered on the arrow's position.
+    private static final double HITBOX_SIZE = 8.0;
+
+    private double x;
+    private double y;
+    private final double speed;
+    // The enemy this arrow is locked onto for its whole flight.
+    private final Enemy target;
+    // 8x8 collision box, kept centered on the tip (x, y) after every move.
+    private final Hitbox hitbox;
+
+    public Arrow(double x, double y, double speed, Enemy target) {
+        this.x = x;
+        this.y = y;
+        this.speed = speed;
+        this.target = target;
+        this.hitbox = new Hitbox(x, y, HITBOX_SIZE, HITBOX_SIZE);
+    }
+
+    // ---- Getters (used by the panel for drawing/rotation and by Game) ----
+    public double getX() {
+        return x;
+    }
+
+    public double getY() {
+        return y;
+    }
+
+    public double getSpeed() {
+        return speed;
+    }
+
+    public Enemy getTarget() {
+        return target;
+    }
+
+    public Hitbox getHitbox() {
+        return hitbox;
+    }
+
+    /*
+     * Advances the arrow one tick: re-aim at wherever the target is NOW, then
+     * travel up to (speed * dt) toward it. Turning before moving every tick is
+     * what makes the flight home in on a dodging enemy. The step is capped at
+     * the remaining distance so a very fast frame never overshoots the center.
+     * The hitbox is re-centered on the new tip position.
+     */
+    public void update(double dt) {
+        double dx = target.getX() - x;
+        double dy = target.getY() - y;
+        double dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist > 0) {
+            double step = speed * dt;
+            if (step > dist) {
+                step = dist;
+            }
+            x += (dx / dist) * step;
+            y += (dy / dist) * step;
+            hitbox.setCenter(x, y);
+        }
+    }
+
+    /*
+     * True when the arrow's tip box overlaps its target's hitbox this tick.
+     * The game turns this into the actual hit event (and arrow removal).
+     */
+    public boolean hasHit() {
+        return hitbox.overlaps(target.getHitbox());
+    }
+}

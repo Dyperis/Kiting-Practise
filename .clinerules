@@ -1,5 +1,17 @@
 # Project Rules
 
+## Build & test routine (always use it)
+This is a plain `javac` project (no Maven/Gradle). **To compile and run tests,
+run `./build.sh`** (or `./build.sh compile` for compile-only) from the project
+root. It compiles every file in `src/` — **including `src/JUnitTest.java`** —
+against the JUnit 5 jar in `lib/`, then runs the suite.
+
+Important: `javac src/*.java` *without* that classpath will always fail on
+JUnitTest's `org.junit` imports. That is expected, not a real error. Never
+"fix" it by excluding JUnitTest from a build — use `build.sh` so the test file
+is part of every compile. A green run just means nothing broke; JUnitTest only
+covers Hitbox/Pathfinder, so it does not verify Player/Game/GamePanel/Swing.
+
 ## qwen.md maintenance
 A file named `qwen.md` tracks all changes made by the assistant (Qwen) to this project.
 **Whenever the user accepts changes from the assistant, append a new dated entry to
