@@ -44,13 +44,8 @@ public class Main {
             // here.
             GamePanel panel = new GamePanel(Color.decode("#2f7a30"), game);
 
-            // Add 1 PixelSprite to the GamePanel and mark it as the player's
-            // visual, so its on-screen position tracks Player x/y.
-            // Courtesy of Veronica Choulga
-            PixelSprite playerSprite = new PixelSprite("assets/MainCharacter.png", 200, 200);
-            panel.addSprite(playerSprite);
-            panel.setPlayerSprite(playerSprite);
-
+            // The player now draws itself (flipbook walk/idle + facing) from its
+            // own x/y, so no separate sprite object is registered with the panel.
             // A normal decorated macOS window (green traffic-light button intact)
             // that opens maximized so the map fills the screen. setLocation-
             // RelToOrigin is omitted because it fights the maximize. A small

@@ -9,6 +9,49 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-07 — Player + enemy sprite flipbook animation (with horizontal facing)
+
+Adds frame-by-frame sprite animation for the player and both enemy types using the
+walk/ghost frames already in `assets/`. Animation is dt-based (a seconds timer, not
+a frame counter), every image is read from disk once at construction, and the sprite
+mirrors horizontally when the last horizontal move was leftward. Hitbox sizes,
+movement, Pathfinder/PathFollower, game states and tests are untouched; the 2x scale,
+the 50% alpha while hidden in a bush, and the red debug hitbox all behave as before.
+
+- **[`src/Player.java`](src/Player.java):** Loads the idle frame
+  (`MainCharacter.png`) and the four walk frames (`MainCharacter_walk0..3.png`) once
+  in the constructor. New `updateAnimation(dt, isMoving, dx)` cycles walk0..3 at
+  10 fps while moving, shows idle and resets to walk0 when still, and sets
+  left/right facing from the net horizontal displacement `dx`. New `draw(Graphics2D)`
+  paints the active frame centered at x/y at 2x, mirrored via an `AffineTransform`
+  when facing left. `movePlayer`/`moveTowards` are otherwise unchanged (no facing
+  logic added there, so a wall-rollback can't mis-flip).
+- **[`src/Enemy.java`](src/Enemy.java):** Replaced the single lazy-loaded image with
+  a `frames[]` array read once per type, plus a per-enemy `fps`, `frameTimer`,
+  `frameIndex`, `faceLeft`/`moving`. Constructor now takes `String[] framePaths,
+  double fps` (and still keeps `spritePath` = frame 0 for `getSpritePath()`).
+  `update` measures the follower's net move to set `moving`/`faceLeft`; when the
+  player is hidden the enemy is frozen and rests on frame 0. `draw` paints the
+  current frame (or frame 0 when still), mirrored when facing left; hitbox and HP
+  bar drawing are unchanged. `Melee` uses `meleeGhostChaser_0/_1.png` at ~5 fps;
+  `Ranged` uses `rangedGhostShooter_0/_1.png` at ~4 fps.
+- **[`src/Game.java`](src/Game.java):** After the player moves each PLAYING tick,
+  Game measures its net displacement and calls `player.updateAnimation(dt, moved,
+  pdx)`, so animation/facing reflect the actual on-screen move in both WASD and
+  MOUSE modes (a wall-blocked move rolls back to idle).
+- **[`src/GamePanel.java`](src/GamePanel.java):** Dropped the static
+  `PixelSprite`/`playerSprite` field, its per-tick position sync and
+  `setPlayerSprite`. The player is now drawn directly via `player.draw(g2)` while
+  keeping the existing 50% alpha composite when hidden in a bush. Enemy/arrow/
+  ice-ball/hitbox drawing unchanged.
+- **[`src/Main.java`](src/Main.java):** No longer constructs/registers the player
+  `PixelSprite` (the player draws itself now).
+
+Note: `PixelSprite.java`/`Sprite.java` are now unused by the player but left in
+place (harmless; not part of this change's scope). Kept to indexed loops, no
+javadoc. `javac -d out -cp lib/...` -> COMPILE_OK and `./build.sh` -> COMPILE_OK,
+11/11 JUnit tests pass.
+
 ## 2026-12-07 — Home screen (TITLE state), replaces START
 
 The game now opens on a title/home screen instead of a frozen level. Added

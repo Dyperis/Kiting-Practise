@@ -1,0 +1,29 @@
+# Code map (read this instead of scanning src/)
+
+Plain javac project. Build + tests: `./build.sh`. All game logic is in map
+pixels (32 px tiles); only GamePanel knows about screen scaling.
+
+| File | Owns | Key methods |
+|:---|:---|:---|
+| `Main.java` | Creates JFrame, Player, Game, GamePanel (player now draws itself; no sprite object) | `main` |
+| `Game.java` | **All game rules**: states (TITLE, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY), `LEVELS` table, loading levels, enemy spawning (`placeRandomly`), player movement + river factor + wall collision, bush hiding, contact/damage, arrows, ice balls, attack rules | `update(dt, xChange, yChange)`, `loadLevel`, `tryAttack(cursorX, cursorY)`, `setMouseTarget`, `onEnterPressed`, `onRPressed`, `isHidden`, getters for the panel |
+| `GamePanel.java` | Swing panel: input (keys, mouse), game loop timer, **all drawing** (scale-to-fit transform, cached map image, player `draw`, enemies, arrows, ice balls, HP bars, state banners, title screen) | `paintComponent`, `setGameMap`, `drawMap`, `drawTitle`, `drawStateOverlay` |
+| `Player.java` | Player position, speed, HP, hitbox (24x30), idle/walk flipbook + facing | `movePlayer`, `moveTowards`, `setPosition`, `updateAnimation`, `draw`, `takeDamage`, `refillHealth` |
+| `Enemy.java` | Abstract enemy (+ nested `Melee`, `Ranged`): position, HP, hitbox, 2-frame flipbook + facing, own PathFollower, attack cooldown | `update(map, player, hidden, dt)`, `repathTo`, `computeTarget`, `draw` |
+| `Arrow.java` | Player's homing arrow (8x8 tip hitbox, damage) | `update(dt)`, `hasHit()` |
+| `IceBall.java` | Ranged enemy's projectile (aimed once, does not curve) | `update(dt)`, `hasHit()`, `shouldExpire()` |
+| `PathFollower.java` | Follows A* waypoints for any `Mover` (Player, Enemy); re-paths every 0.4 s; wall sliding | `setGoal`, `setTarget`, `update(map, mover, dt)` |
+| `Pathfinder.java` | Footprint-aware A* (8 dirs, no corner cutting, river cost 2) | `findPath(map, hitbox, goalX, goalY)`, `findPath(map, r0, c0, r1, c1)`, `tileCost` |
+| `GameMap.java` | Tile grid, text map loading, collision queries | `fromText`, `getTile`, `getTileAtPixel`, `inBounds`, `collidesWithSolid(hitbox)` |
+| `Maps.java` | Map text: `MAP_01`, `MAP_02`, `MAP_03` (44x24) | — |
+| `TileType.java` | GROUND, WALL, RIVER, BUSH | `isSolid` |
+| `Hitbox.java` | Center-based box geometry, no Swing | `overlaps`, `tileRows`, `tileCols`, `setCenter` |
+| `PixelSprite.java` / `Sprite.java` | Starter sprite drawing (player image at 2x) | `draw`, `setPosition` |
+| `JUnitTest.java` | JUnit tests (Hitbox, Pathfinder) | — |
+
+Assets: `assets/` (player, enemies with animation frames, arrow, ice ball, boost icons).
+
+## Rules that apply everywhere
+- Game owns the rules; entities only store state and move; GamePanel only draws and forwards input.
+- Indexed for loops only, no for-each.
+- Don't edit `JUnitTest.java` or write Javadoc unless the task says so.

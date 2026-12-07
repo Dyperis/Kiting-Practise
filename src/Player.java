@@ -1,8 +1,37 @@
+import java.awt.Graphics2D;
+import java.awt.geom.AffineTransform;
+import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+
 public class Player implements PathFollower.Mover {
     private Double x;
     private Double y;
     private Double baseSpeed;
     private static final double ARRIVAL_EPS = 0.5;
+
+    // Flipbook animation: one idle frame plus four walk frames, all read once at
+    // construction (never during draw). While moving the walk frames cycle at
+    // WALK_FPS; standing still shows the idle frame and resets the cycle to
+    // walk0. frameTimer accumulates real seconds (dt), so the cadence is
+    // time-based rather than a frame count. faceLeft mirrors the sprite for
+    // leftward travel.
+    private static final int SCALE = 2;
+    private static final double WALK_FPS = 10.0;
+    private static final String IDLE_PATH = "assets/MainCharacter.png";
+    private static final String[] WALK_PATHS = {
+        "assets/MainCharacter_walk0.png",
+        "assets/MainCharacter_walk1.png",
+        "assets/MainCharacter_walk2.png",
+        "assets/MainCharacter_walk3.png"
+    };
+    private BufferedImage idleImage;
+    private BufferedImage[] walkFrames;
+    private double frameTimer;
+    private int walkIndex;
+    private boolean faceLeft;
+    private boolean moving;
 
     // The player's collision box. Its size is fixed to the rendered sprite
     // footprint (64x64); only its center moves as the player relocates. It is
@@ -23,6 +52,20 @@ public class Player implements PathFollower.Mover {
         this.hitbox = new Hitbox(x, y, HITBOX_W, HITBOX_H);
         this.maxHealth = 100;
         this.health = maxHealth;
+        this.walkFrames = new BufferedImage[WALK_PATHS.length];
+        for (int i = 0; i < WALK_PATHS.length; i++) {
+            this.walkFrames[i] = loadImage(WALK_PATHS[i]);
+        }
+        this.idleImage = loadImage(IDLE_PATH);
+    }
+
+    // Reads one sprite from disk once, returning null if it cannot be loaded.
+    private static BufferedImage loadImage(String path) {
+        try {
+            return ImageIO.read(new File(path));
+        } catch (IOException e) {
+            return null;
+        }
     }
     
     //Getters
@@ -135,6 +178,60 @@ public class Player implements PathFollower.Mover {
         this.x = x;
         this.y = y;
         updateHitbox();
+    }
+
+    /*
+     * Advances the walk/idle flipbook by dt seconds. Game calls this once per
+     * tick with the player's NET displacement this tick (dx), which also sets
+     * facing: a leftward net move mirrors the sprite, a rightward one clears it,
+     * and a purely vertical (or blocked, zero-net) move keeps the last facing.
+     * While moving the walk frames cycle at WALK_FPS; standing still shows the
+     * idle frame and resets the walk cycle to frame 0.
+     */
+    public void updateAnimation(double dt, boolean isMoving, double dx) {
+        if (dx < 0) {
+            this.faceLeft = true;
+        } else if (dx > 0) {
+            this.faceLeft = false;
+        }
+        this.moving = isMoving;
+        if (!isMoving) {
+            this.frameTimer = 0.0;
+            this.walkIndex = 0;
+            return;
+        }
+        double interval = 1.0 / WALK_FPS;
+        this.frameTimer += dt;
+        while (this.frameTimer >= interval) {
+            this.frameTimer -= interval;
+            this.walkIndex = (this.walkIndex + 1) % this.walkFrames.length;
+        }
+    }
+
+    /*
+     * Paints the player (idle frame, or the current walk frame while moving)
+     * centered on x/y at the same 2x scale as before, mirrored horizontally when
+     * facing left. The caller's Graphics2D is already in world-space and may carry
+     * the 50%-alpha composite used to show the player hidden in a bush.
+     */
+    public void draw(Graphics2D g2) {
+        BufferedImage img = this.moving ? this.walkFrames[this.walkIndex] : this.idleImage;
+        if (img == null) {
+            return;
+        }
+        int w = img.getWidth() * SCALE;
+        int h = img.getHeight() * SCALE;
+        int left = (int) Math.round(this.x - w / 2.0);
+        int top = (int) Math.round(this.y - h / 2.0);
+        if (this.faceLeft) {
+            AffineTransform saved = g2.getTransform();
+            g2.translate(left + w, top);
+            g2.scale(-1, 1);
+            g2.drawImage(img, 0, 0, w, h, null);
+            g2.setTransform(saved);
+        } else {
+            g2.drawImage(img, left, top, w, h, null);
+        }
     }
 
 }

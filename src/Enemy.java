@@ -1,4 +1,5 @@
 import java.awt.*;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -38,6 +39,18 @@ public abstract class Enemy implements PathFollower.Mover {
     protected final Hitbox hitbox;
     protected final String spritePath;
 
+    // ---- Flipbook animation -------------------------------------------------
+    // Every frame image is read once at construction (never during draw). While
+    // the enemy moves its frames cycle at its own fps; standing still (or frozen
+    // because the player is hidden) shows frame 0. faceLeft mirrors the sprite
+    // for leftward travel. frameTimer accumulates real seconds (dt).
+    protected final BufferedImage[] frames;
+    private final double fps;
+    private double frameTimer;
+    private int frameIndex;
+    private boolean faceLeft;
+    private boolean moving;
+
     // ---- Health & combat ----------------------------------------------------
     // Current and maximum hit points. An enemy is removed from the game when
     // health reaches 0 (Game owns that removal). Integers so the HP bar / HUD
@@ -57,22 +70,32 @@ public abstract class Enemy implements PathFollower.Mover {
     // The shared chase brain: plans A* toward whatever goal we hand it.
     private final PathFollower follower = new PathFollower();
 
-    // Lazily-loaded sprite image (loaded once, then reused each frame).
-    private BufferedImage image;
-    private boolean imageLoaded = false;
-
     protected Enemy(double x, double y, double speed, double boxW, double boxH,
-                    String spritePath, int maxHealth, double attackDamage,
-                    double attackCooldownDuration) {
+                    String[] framePaths, double fps, int maxHealth,
+                    double attackDamage, double attackCooldownDuration) {
         this.x = x;
         this.y = y;
         this.baseSpeed = speed;
         this.hitbox = new Hitbox(x, y, boxW, boxH);
-        this.spritePath = spritePath;
+        this.spritePath = framePaths[0];
+        this.fps = fps;
+        this.frames = new BufferedImage[framePaths.length];
+        for (int i = 0; i < framePaths.length; i++) {
+            this.frames[i] = loadImage(framePaths[i]);
+        }
         this.maxHealth = maxHealth;
         this.health = maxHealth;
         this.attackDamage = attackDamage;
         this.attackCooldownDuration = attackCooldownDuration;
+    }
+
+    // Reads one sprite from disk once, returning null if it cannot be loaded.
+    private static BufferedImage loadImage(String path) {
+        try {
+            return ImageIO.read(new File(path));
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     // ---- Getters ----
@@ -196,14 +219,46 @@ public abstract class Enemy implements PathFollower.Mover {
             attackCooldown -= dt;
         }
         if (hidden) {
+            // Frozen: no movement, so the flipbook rests on frame 0.
+            moving = false;
+            updateAnimation(dt);
             return;
         }
+        double startX = this.x;
+        double startY = this.y;
         double[] goal = computeTarget(player);
         // Refresh the chase target WITHOUT forcing a per-frame A* re-plan: the
         // follower re-paths on its own cadence. setGoal every tick would snap the
         // first waypoint back to our current tile center and stall the chase.
         follower.setTarget(goal[0], goal[1]);
         follower.update(map, this, dt);
+        // Moving only if the follower actually relocated us this tick; a ranged
+        // enemy holding in its band moves 0 and so stays on frame 0.
+        double dx = this.x - startX;
+        double dy = this.y - startY;
+        moving = (dx * dx + dy * dy) > 0.01;
+        if (dx < 0) {
+            faceLeft = true;
+        } else if (dx > 0) {
+            faceLeft = false;
+        }
+        updateAnimation(dt);
+    }
+
+    // Cycles the flipbook by dt seconds: advances frames while moving at this
+    // enemy's fps, and resets to frame 0 (timer included) while standing still.
+    private void updateAnimation(double dt) {
+        if (!moving) {
+            frameTimer = 0.0;
+            frameIndex = 0;
+            return;
+        }
+        double interval = 1.0 / fps;
+        frameTimer += dt;
+        while (frameTimer >= interval) {
+            frameTimer -= interval;
+            frameIndex = (frameIndex + 1) % frames.length;
+        }
     }
 
     /**
@@ -229,13 +284,22 @@ public abstract class Enemy implements PathFollower.Mover {
      * caller's Graphics2D is expected to already be in world-space transform.
      */
     public void draw(Graphics2D g2) {
-        BufferedImage img = ensureImage();
+        // Show the current walk frame while moving, otherwise frame 0.
+        BufferedImage img = moving ? frames[frameIndex] : frames[0];
         if (img != null) {
             int w = img.getWidth() * SCALE;
             int h = img.getHeight() * SCALE;
             int left = (int) Math.round(x - w / 2.0);
             int top = (int) Math.round(y - h / 2.0);
-            g2.drawImage(img, left, top, w, h, null);
+            if (faceLeft) {
+                AffineTransform saved = g2.getTransform();
+                g2.translate(left + w, top);
+                g2.scale(-1, 1);
+                g2.drawImage(img, 0, 0, w, h, null);
+                g2.setTransform(saved);
+            } else {
+                g2.drawImage(img, left, top, w, h, null);
+            }
         }
         drawRedHitbox(g2);
         drawHealthBar(g2);
@@ -281,19 +345,6 @@ public abstract class Enemy implements PathFollower.Mover {
         g2.setColor(orig);
     }
 
-    // Loads the sprite from disk the first time it's needed (tolerates misses).
-    private BufferedImage ensureImage() {
-        if (!imageLoaded) {
-            imageLoaded = true;
-            try {
-                image = ImageIO.read(new File(spritePath));
-            } catch (IOException e) {
-                image = null;
-            }
-        }
-        return image;
-    }
-
     // =========================================================================
     //  Melee — closes to the player
     // =========================================================================
@@ -304,7 +355,12 @@ public abstract class Enemy implements PathFollower.Mover {
      */
     public static class Melee extends Enemy {
 
-        private static final String SPRITE = "assets/meleeGhostChaser.png";
+        private static final String[] SPRITE_FRAMES = {
+            "assets/meleeGhostChaser_0.png",
+            "assets/meleeGhostChaser_1.png"
+        };
+        // About 5 walk frames per second while chasing.
+        private static final double ANIM_FPS = 5.0;
         private static final double HITBOX_W = 24.0;
         private static final double HITBOX_H = 48.0;
         private static final int MAX_HEALTH = 30;
@@ -314,7 +370,7 @@ public abstract class Enemy implements PathFollower.Mover {
         private static final double ATTACK_COOLDOWN = 0.75;
 
         public Melee(double x, double y, double speed) {
-            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE,
+            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE_FRAMES, ANIM_FPS,
                     MAX_HEALTH, ATTACK_DAMAGE, ATTACK_COOLDOWN);
         }
 
@@ -336,7 +392,12 @@ public abstract class Enemy implements PathFollower.Mover {
      */
     public static class Ranged extends Enemy {
 
-        private static final String SPRITE = "assets/rangedGhostShooter.png";
+        private static final String[] SPRITE_FRAMES = {
+            "assets/rangedGhostShooter_0.png",
+            "assets/rangedGhostShooter_1.png"
+        };
+        // About 4 walk frames per second while repositioning.
+        private static final double ANIM_FPS = 4.0;
         private static final double HITBOX_W = 24.0;
         private static final double HITBOX_H = 30.0;
         private static final int MAX_HEALTH = 20;
@@ -358,7 +419,7 @@ public abstract class Enemy implements PathFollower.Mover {
 
         public Ranged(double x, double y, double speed,
                       double preferredRange, double retreatRange) {
-            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE,
+            super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE_FRAMES, ANIM_FPS,
                     MAX_HEALTH, ATTACK_DAMAGE, ATTACK_COOLDOWN);
             this.preferredRange = preferredRange;
             this.retreatRange = retreatRange;

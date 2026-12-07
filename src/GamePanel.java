@@ -33,8 +33,6 @@ class GamePanel extends JPanel {
     private final ArrayList<Sprite> sprites;
     // The simulation that owns the player and advances the world
     private final Game game;
-    // The sprite that represents the player, kept in sync with Player x/y
-    private PixelSprite playerSprite;
     // The tile grid painted as the world background (may be null until set)
     private GameMap gameMap;
     // Rasterized map (mapWidth x mapHeight), drawn once at scale 1 and blitted
@@ -183,11 +181,6 @@ class GamePanel extends JPanel {
         // pauses when the player is idle.
         new Timer(TICK_MS, e -> {
             game.update(DT, xChange(), yChange());
-            // Keep the player's on-screen position synced with its game state
-            if (playerSprite != null) {
-                Player p = game.getPlayer();
-                playerSprite.setPosition(p.getX(), p.getY());
-            }
             repaint();
         }).start();
     }
@@ -239,12 +232,6 @@ class GamePanel extends JPanel {
         Font base = button.getFont();
         button.setFont(active ? base.deriveFont(Font.BOLD)
                 : base.deriveFont(Font.PLAIN));
-    }
-
-    // Registers a sprite that stands in for the player (its location is
-    // driven entirely by the Player's coordinates).
-    public void setPlayerSprite(PixelSprite s) {
-        this.playerSprite = s;
     }
 
     // Registers the tile grid to paint as the world background and bakes it
@@ -499,18 +486,19 @@ class GamePanel extends JPanel {
         // concealed in a bush, the player sprite is painted at 50% alpha so the
         // hiding is visible on screen; every other sprite (and all enemies) draw
         // fully opaque as usual.
+        // The player now draws itself (idle / walk flipbook + facing) at its own
+        // x/y. While concealed in a bush it is painted at 50% alpha; the red
+        // debug hitbox and enemy sprites below are unchanged.
         boolean playerHidden = game.isPlayerHidden();
         AlphaComposite opaque = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f);
         AlphaComposite faded = AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.5f);
-        for (int i = 0; i < sprites.size(); i++) {
-            Sprite s = sprites.get(i);
-            if (playerHidden && s == playerSprite) {
-                g2.setComposite(faded);
-            }
-            s.draw(g2, s.getX(), s.getY(), getWidth(), getHeight());
-            if (playerHidden && s == playerSprite) {
-                g2.setComposite(opaque);
-            }
+        Player player = game.getPlayer();
+        if (playerHidden) {
+            g2.setComposite(faded);
+        }
+        player.draw(g2);
+        if (playerHidden) {
+            g2.setComposite(opaque);
         }
         // Draw every live enemy (sprite + red hitbox outline). Enemies live in
         // the Game and follow their own A* chase paths; the panel only renders.

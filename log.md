@@ -425,4 +425,40 @@ PlayTest works visually. Enemy was clutered toghether because they share a pathf
 
 Add a home screen. New Game state TITLE, which the game starts in. It shows the game name and "Press Enter to start" centered, plus the controls (WASD or mouse to move, A / Space to attack) underneath. Enter loads level 1. Escape on the title screen still quits. Same rules as before: drawn in screen space, nothing updates while in TITLE, indexed loops only, don't touch tests or the AI/pathfinding, no javadoc.
 
-Making Twist
+Adding animation
+Add sprite animation (flipbook) for the player and both enemy types. The frames are already in assets/.
+
+Frames:
+- player walk: assets/MainCharacter_walk0.png .. walk3.png (4 frames). idle: assets/MainCharacter.png
+- ranged enemy: assets/rangedGhostShooter_0.png, _1.png (2 frames)
+- melee enemy: assets/meleeGhostChaser_0.png, _1.png (2 frames)
+
+Rules:
+- player: while moving, cycle walk0..walk3 at 10 frames per second. when standing still show the idle frame and reset to walk0
+- enemies: cycle their 2 frames while moving (about 4 per second for ranged, 5 for melee), frame 0 when standing still (e.g. frozen because the player is hidden)
+- flip the image horizontally when the last horizontal movement was to the left (player and enemies), so they face the way they move
+- keep the 2x scale, the 50% alpha while hidden in a bush, and the red debug hitbox exactly as now
+- load every image once (not every frame). frame timing uses dt, not frame counts
+- indexed for loops only, no for-each
+
+Don't: change hitbox sizes, movement, Pathfinder, PathFollower, game states, or any test file. no javadoc.
+
+When done: compile with javac -d out -cp lib/junit-platform-console-standalone.jar src/*.java, add a dated entry to qwen.md, and tell me which classes changed.
+
+
+Add sprite animation (flipbook) for the player and both enemy types. The frames are already in assets/.
+
+Frames:
+- player walk: assets/MainCharacter_walk0.png .. walk3.png (4 frames). idle: assets/MainCharacter.png
+- ranged enemy: assets/rangedGhostShooter_0.png, _1.png (2 frames)
+- melee enemy: assets/meleeGhostChaser_0.png, _1.png (2 frames)
+
+Rules:
+- player: while moving, cycle walk0..walk3 at 10 frames per second. when standing still show the idle frame and reset to walk0
+- enemies: cycle their 2 frames while moving (about 4 per second for ranged, 5 for melee), frame 0 when standing still (e.g. frozen because the player is hidden)
+- flip the image horizontally when the last horizontal movement was to the left (player and enemies), so they face the way they move
+- keep the 2x scale, the 50% alpha while hidden in a bush, and the red debug hitbox exactly as now
+- load every image once (not every frame). frame timing uses dt, not frame counts
+- indexed for loops only, no for-each
+
+Don't: change hitbox sizes, movement, Pathfinder, PathFollower, game states, or any test file. no javadoc.

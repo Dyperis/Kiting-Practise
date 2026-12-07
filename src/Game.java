@@ -372,6 +372,8 @@ public class Game {
             attackCooldown -= dt;
         }
 
+        double startPX = player.getX();
+        double startPY = player.getY();
         if (mode == ControlMode.MOUSE) {
             // The player follows the A* route through the shared PathFollower,
             // exactly like the enemies. hasTarget tracks whether a route is
@@ -387,6 +389,12 @@ public class Game {
                 player.movePlayer(-xChange, -yChange, moveDt);
             }
         }
+        // Drive the walk/idle flipbook from the player's NET move this tick: it
+        // animates only when it actually relocated (so a wall-blocked move that
+        // rolls back to start reads as idle), and pdx sets left/right facing.
+        double pdx = player.getX() - startPX;
+        double pdy = player.getY() - startPY;
+        player.updateAnimation(dt, (pdx * pdx + pdy * pdy) > 0.0001, pdx);
 
         // ---- Bush stealth: decide whether the player is concealed this tick ----
         // hidden is computed fresh every tick from the tile under the player's

@@ -96,7 +96,7 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
 ### Player attack is a homing arrow, not a skillshot (Step 8)
 - **Decision:** The player attacks like a League auto-attack. Press the attack key with the cursor on (or within 48 px of) an enemy, and an arrow flies at that enemy and turns toward it every tick until it hits.
   - Attack key: A in MOUSE mode. Space in WASD mode, because A already moves left there.
-  - Range: 625 px from the player's center to the target's center, checked only when firing.
+  - Range: 600 px from the player's center to the target's center, checked only when firing (about 19 tiles, a bit under half the map width).
   - Cooldown: 1 shot per 1.0 s.
   - Can't shoot while moving: in WASD mode no shot while a move key is held; in MOUSE mode firing stops the click-move first, then shoots.
   - Can't shoot while hidden in a bush.
@@ -118,3 +118,67 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
   - No health yet: a hit only prints a message and removes the arrow. Damage comes with the health step.
   - If the target dies or disappears before the arrow lands, the arrow is removed.
   - JUnit: cooldown blocks a second shot within 1 s; no shot while hidden, moving, out of range, or without line of sight; the arrow reaches a moving target.
+
+---
+<!-- Drafted 2026-12-07 from the work done on Dec 5-6. Check every number against the code before moving to DECISIONS.md. -->
+
+### Fullscreen with a scaled map, and the 44 x 24 map (Step 4, supersedes "25 x 17 tiles")
+- **Decision:** The window opens maximized with the normal macOS fullscreen button. All game logic stays in map pixels (32 px tiles); only the drawing is scaled: `scale = min(viewW / mapW, viewH / mapH)`, centered, with black bars. The map is drawn once into an image and that image is scaled. Maps are 44 x 24 tiles with a 1-tile black wall border, and no gap between walls is narrower than 2 tiles.
+- **Why:**
+  - Scaling only the drawing means collision, hitboxes and A* never change when the window size changes.
+  - Taking the smaller ratio keeps tiles square instead of stretching them.
+  - Drawing each tile with fillRect at a fractional scale left thin seam lines; one pre-drawn image has no seams and is faster.
+  - 1-tile gaps technically fit the 24 x 30 hitbox, but a player can't tell that by looking, so every passage is at least 2 tiles wide.
+- **Alternatives considered:** A camera that follows the player on a 71 x 47 map (rejected: too big, kiting needs the whole fight on screen). Undecorated fullscreen (rejected: no way to leave fullscreen without a button). Integer-only scaling for sharper pixels (rejected: bigger black bars).
+- **Consequences:** Mouse clicks must be converted back: `(screen - offset) / scale`. Every new map must be 44 x 24 with the border and the 2-tile rule.
+
+### A* pathfinding that knows the mover's size (Step 5)
+- **Decision:** A* on the tile grid, 8 directions, no diagonal corner cutting, octile heuristic. Tile costs: ground and bush 1, river 2, wall blocked. The version used checks the mover's whole hitbox footprint (`findPath(map, hitbox, goalX, goalY)`), returning pixel waypoints.
+- **Why:**
+  - River cost 2 matches the player's half speed, so routes avoid water unless the detour is long.
+  - No corner cutting keeps a hitbox from clipping a wall corner on a diagonal step.
+  - I want enemies with different hitbox sizes. A box bigger than a tile can't fit through a 1-tile gap, so the search has to check the whole footprint.
+- **AI issue:** Qwen wrote the footprint version when I asked for a plain tile version. I first replaced it with the simpler version, then put Qwen's back once I decided enemies would have different sizes. It also had for-each loops, which I fixed.
+- **Alternatives considered:** BFS (rejected: can't make rivers cost more). Plain 1-tile A* (rejected: wrong for enemies bigger than a tile).
+- **Consequences:** Rivers don't slow enemies, but the cost 2 still makes enemies walk around short stretches of water. That's acceptable and gives the player a small edge near rivers.
+
+### Enemies and shared path following (Steps 5-6)
+- **Decision:** Two enemy types, Melee (160 px/s, contact damage) and Ranged (120 px/s, shoots ice balls). The player is 250 px/s. Both use a shared `PathFollower` that follows A* waypoints and re-plans every 0.4 s. Enemies spawn on random ground tiles where their hitbox fits, at least 8 tiles from the player. Ice balls are aimed once when fired and do not curve.
+- **Why:**
+  - Enemies slower than the player is what makes kiting possible: you can always open distance if you move well.
+  - One `PathFollower` for the player's click-to-move and every enemy means one copy of the movement logic; a fix applies to all of them.
+  - Re-planning every frame snapped movers back to their own tile center. Every 0.4 s is responsive enough.
+  - Random spawns make every retry different; the 8-tile rule stops an enemy from hitting you on the first frame.
+  - A curving ice ball could never be dodged, which defeats the point of kiting.
+- **AI issue:** The first enemy version put all the rules inside `Enemy.java` (see the rejection entry). Later the re-plan counted frames (every 8) instead of seconds, which made movers jitter and turn back while crossing rivers; changed to 0.4 s with `dt`, and waypoints behind the mover are skipped.
+- **Consequences:** Enemies can bunch up because they follow nearly the same routes. Not fixed: separating them needs steering behavior, which is out of scope.
+
+### Terrain rules: rivers and bushes (Step 4)
+- **Decision:** River: the player moves at half speed while the tile under the player's center is river. Enemies are not slowed. Bush: the player is hidden while the tile under their center is a bush. While hidden, all enemies stop where they are, contact doesn't count as a hit, the player can't attack, and the player is drawn at 50% opacity. When the player leaves the bush, every enemy re-paths to them immediately.
+- **Why:**
+  - Using the center tile gives one clear answer per frame and a single tile lookup.
+  - The speed factor is recomputed every frame instead of changing `baseSpeed`, so there is no "leave the river" code to forget and boosts can't get mixed up with it.
+  - Enemies are already slower than the player, so slowing them in water too would make rivers useless for the player.
+  - Bushes are a safe zone on purpose. The game has many enemies that all must die to win, so hiding only buys time; you still have to come out and use the terrain.
+- **Alternatives considered:** Enemies walk to the player's last-seen position (built, then replaced: it made bushes too weak for how many enemies there are). A cooldown on hiding after leaving a bush (dropped: simpler without it).
+- **Consequences:** Arrows already flying still hit. A player could stall forever in a bush, but can't win that way.
+
+### Levels, win and lose (Steps 9 and 11)
+- **Decision:** States: TITLE, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY. Three levels, each a different map with more enemies: level 1 MAP_03 with 4 (2 melee, 2 ranged), level 2 MAP_01 with 7 (2, 5), level 3 MAP_02 with 10 (3, 7). Clear a level by killing every enemy; lose at 0 HP; win after level 3. HP refills at the start of each level. Dying restarts the current level (R); after victory, R restarts at level 1. Death is checked before "level cleared" in the same tick. The game opens on a title screen with the controls.
+- **Why:**
+  - More enemies and more ranged ones is a clear difficulty curve that reuses everything already built.
+  - Restarting from level 1 after every death is too harsh for 3 levels.
+  - Loading a level rebuilds everything from scratch, so no arrow, ice ball or path can leak into the next level.
+  - Checking death first means a last kill and your own death in the same tick counts as a loss, not a win.
+- **Alternatives considered:** Waves on one map (rejected: different maps show more of the terrain mechanics). Carrying HP between levels (rejected: makes level 3 depend on level 2).
+- **Consequences:** The title screen is the only tutorial; level 1 has the fewest enemies so it works as the easy introduction. Home screen was built as its own prompt after the level system, on purpose.
+
+### Power boost rules (Steps 12-13)
+- **Decision:** A random boost spawns every 10 s on a ground tile and disappears after 5 s if not picked up. Walk over it to pick it up; you can hold at most 3 (a full hand leaves it on the ground). Keys 1/2/3 use a slot. Flash: teleport up to 128 px toward the cursor, may pass walls, but must land where the hitbox fits, otherwise the boost isn't used. Dash: 192 px toward the cursor over 0.2 s, stops at walls. Ghost: +30% speed for 5 s. Heal: +10 HP (10% of 100), never above max. Rage: +20% arrow damage for 5 s. Using Ghost or Rage again resets its timer instead of stacking. Boosts are cleared on a new level.
+- **Why:**
+  - Boosts that expire on the ground make the player take risks to grab them, which is the point of the twist.
+  - The 3-slot limit stops hoarding and forces using them.
+  - Flash and Dash checking the landing spot or collisions keeps the player from ever ending up inside a wall.
+  - Multipliers are computed each frame (like the river) instead of changing base values, so effects can't stick around or stack by accident.
+- **Process:** Built in 4 prompts (system + Heal, then Ghost + Rage, then Dash, then Flash) so each could be tested and accepted on its own, with Flash last because it has the trickiest wall rules.
+- **Consequences:** JUnit covers each effect, the 3-slot cap, ground expiry, and that Flash and Dash never leave the player inside a wall.

@@ -17,3 +17,9 @@ A file named `qwen.md` tracks all changes made by the assistant (Qwen) to this p
 **Whenever the user accepts changes from the assistant, append a new dated entry to
 `qwen.md` describing what was changed and why (newest entries at the top).** Do this as
 part of completing the task so the log never falls behind accepted work.
+
+## Reading the codebase (save time)
+- **Start every task by reading `CODEMAP.md`.** It lists every file, what it owns and its key methods.
+- Then open ONLY the files the task names, or the ones CODEMAP.md says own that feature. Do not read all of `src/` and do not search the whole repo unless the task can't be done otherwise.
+- `qwen.md` is a change log, not documentation: don't read it to understand the code. Only read its first entry when you need to add a new one.
+- If a task changes which file owns something (new class, moved responsibility, new key method), update `CODEMAP.md` in the same task.
