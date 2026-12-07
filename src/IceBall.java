@@ -20,7 +20,7 @@ import java.util.List;
  * small 10x10 square centered there. Pathfinder is given that box as the
  * "actor" so the route it returns clears solid tiles for a box this size.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 6, 2026
  */
 public class IceBall {

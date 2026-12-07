@@ -398,3 +398,31 @@ An HP bar above every enemy and a HP on top to the left for the player.
 The AI added maxHealth which was not asked for but i kept because I do need it. However it make all combat stats protected finals which go agaisnt a lot of booster functionality. This is still kept, but I will change it later when I make booster
 
 Ran and using eye, enemy are deleted when they die, health are calculated correctly, and there are cool down before enemy can attack. But ranged enemy attack curved toward players. Which is not what I wanted: Fix: Make iceball move toward the player but dont recalculate the path after it has been shot. Use pathfinder and pathfinding. But dont change them.
+
+
+Add levels and win/lose. Each level is a different map with more enemies. Clear a level by killing every enemy. Lose when player HP hits 0. Win the game after the last level.
+
+Settings:
+- level 1: MAP_03, 4 enemies. level 2: MAP_1, 7 enemies. level 3: MAP_02, 10 enemies. mix of Melee and Ranged, more Ranged in later levels
+- player HP refills to full at the start of every level
+- dying restarts the CURRENT level
+- all enemies spawn at the start of the level using the existing placeRandomly rules (ground tile, hitbox fits, 8+ tiles from the player)
+- Game dont start until player press enter. 
+
+Do:
+- a Level setup somewhere central (a small Level class or a table in Game): map, enemy count, Melee/Ranged split
+- Game: a state (PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY). in PLAYING: after updates, if player HP <= 0 -> DEFEAT (check this FIRST), else if no enemies left -> LEVEL_CLEARED, or VICTORY if it was the last level
+- LEVEL_CLEARED: show "Level N cleared" for 2 seconds, then load the next level
+- DEFEAT: show "Defeat - press R to retry". VICTORY: show "Victory! - press R to play again" (restarts at level 1)
+- loading a level rebuilds everything from scratch: map, player at the map center, enemies, and clears arrows, ice balls and click-to-move paths. the panel's cached map image must be rebuilt for the new map
+- while not PLAYING: no movement, no attacks, no enemy updates, but keep drawing
+- the messages are drawn centered in screen space (outside the scaled transform). no new screens or HUD, that's Step 10
+- indexed for loops only, no for-each
+
+Don't: change Pathfinder, PathFollower, Hitbox, the scaling code, enemy AI, or any test file.
+
+PlayTest works visually. Enemy was clutered toghether because they share a pathfinder but other than that the game works! This wont be fix because too complicated
+
+Add a home screen. New Game state TITLE, which the game starts in. It shows the game name and "Press Enter to start" centered, plus the controls (WASD or mouse to move, A / Space to attack) underneath. Enter loads level 1. Escape on the title screen still quits. Same rules as before: drawn in screen space, nothing updates while in TITLE, indexed loops only, don't touch tests or the AI/pathfinding, no javadoc.
+
+Making Twist

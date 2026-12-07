@@ -9,6 +9,68 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-07 — Home screen (TITLE state), replaces START
+
+The game now opens on a title/home screen instead of a frozen level. Added
+`GameState.TITLE`; the run starts there with the world not yet built, and Enter
+loads level 1 fresh. This supersedes the earlier `START` state.
+
+- **[`src/Game.java`](src/Game.java):** `GameState` renamed `START` -> `TITLE`.
+  `Game(Player)` no longer pre-loads level 0; it just parks in `TITLE`.
+  `onEnterPressed` now calls `loadLevel(0)` (builds the world + roster, enters
+  PLAYING). `update` still freezes on every non-PLAYING state (TITLE included).
+- **[`src/GamePanel.java`](src/GamePanel.java):** `paintComponent` short-circuits
+  to a new `drawTitle` while in TITLE (black background + menu only, no world
+  transform/sprites/HUD). `drawTitle` renders in screen space via one indexed
+  loop: game name and "Press Enter to start" centered, with the control hints
+  ("WASD or mouse to move", "A / Space to attack") underneath. `stateMessage`
+  drops its START case (the title is no longer a single-line banner).
+- **[`src/Main.java`](src/Main.java):** comment updated (opens on TITLE).
+
+Notes: Escape already quits from every state, so it works on the title screen
+unchanged. Kept to indexed loops, no javadoc; did not touch tests or the
+AI/pathfinding. `./build.sh` -> COMPILE_OK, 11/11 JUnit tests pass.
+
+## 2026-12-07 — Levels + win/lose flow (START / PLAYING / LEVEL_CLEARED / DEFEAT / VICTORY)
+
+Adds a 3-level campaign with win/lose handling. Each level is a different map with
+more enemies; a level is cleared by killing every enemy, you lose at 0 HP, and you win
+after the last level. Game becomes the owner of the level progression and a small
+state machine; the panel only renders and forwards Enter/R.
+
+- **[`src/Game.java`](src/Game.java):**
+  - New `GameState` enum (`START, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY`) and a
+    nested `Level` record `{ map, enemyCount, meleeCount }`. A static `LEVELS` table:
+    L1 = `MAP_03`/4 (2 melee,2 ranged), L2 = `MAP_01`/7 (2 melee,5 ranged),
+    L3 = `MAP_02`/10 (3 melee,7 ranged) — more ranged in later levels.
+  - `Game(Player)` now replaces the old `(Player)` / `(Player,GameMap)` ctors: it calls
+    `loadLevel(0)` then parks in `START`. `loadLevel(i)` rebuilds everything from
+    scratch — swaps the map, puts the player at the map center with HP refilled,
+    clears arrows/ice-balls/click-path, and spawns the roster via a ported
+    `placeRandomly` (ground tile, hitbox clear, 8+ tiles from the player).
+  - `update` gate: LEVEL_CLEARED counts down `LEVEL_CLEAR_DELAY` (2 s) then auto-loads
+    the next level; START/DEFEAT/VICTORY return early (no movement/attacks/enemy AI,
+    but the panel keeps painting). After a PLAYING tick: death checked FIRST -> DEFEAT,
+    else empty enemies -> LEVEL_CLEARED or VICTORY on the last level.
+  - `tryAttack`/`setMouseTarget` guard on PLAYING. `onEnterPressed` (START->PLAYING)
+    and `onRPressed` (DEFEAT re-loads current level, VICTORY re-loads level 1). New
+    `getMap/getState/getLevelNumber` accessors; `playerFollower` is now non-final so a
+    fresh one replaces it each load (PathFollower has no clear method).
+- **[`src/Player.java`](src/Player.java):** added `refillHealth()` (health = maxHealth),
+  called at every level (re)start.
+- **[`src/GamePanel.java`](src/GamePanel.java):** KeyListener forwards Enter->
+  `onEnterPressed` and R->`onRPressed`. `paintComponent` mirrors `game.getMap()` and
+  rebakes the cached map image via `setGameMap` when it changes (so the panel tracks
+  level swaps with no explicit wiring). New `drawStateOverlay`/`stateMessage` paint the
+  centered banner in screen space ("Press ENTER to start", "Level N cleared",
+  "Defeat - press R to retry", "Victory! - press R to play again"); no overlay while PLAYING.
+- **[`src/Main.java`](src/Main.java):** drops the manual map/enemy setup and
+  `placeRandomly`; now just `new Player(0,0)` + `new Game(player)` (Game owns levels).
+
+Notes: user spec said "MAP_1"; the real constant is `Maps.MAP_01`. Did not touch
+Pathfinder/PathFollower/Hitbox, the scaling code, enemy AI, or any test file.
+`./build.sh` -> COMPILE_OK, 11/11 JUnit tests pass.
+
 ## 2026-12-06 — Health system (player + enemies), contact/ball damage, HP bars
 
 Adds a real health model so the game can kill things, plus ranged enemy fire and

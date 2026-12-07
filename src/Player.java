@@ -70,6 +70,14 @@ public class Player implements PathFollower.Mover {
         }
     }
 
+    /*
+     * Restores health to its maximum. Game calls this when a level (re)starts so
+     * the player begins every level at full HP (including a retry after defeat).
+     */
+    public void refillHealth() {
+        this.health = maxHealth;
+    }
+
     //Methods
     public void movePlayer(int xChange, int yChange, double dt) {
         this.x += xChange * this.baseSpeed * dt;

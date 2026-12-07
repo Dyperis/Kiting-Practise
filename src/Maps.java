@@ -5,7 +5,7 @@
  * '.' = GROUND, '#' = WALL, '~' = RIVER, 'B' = BUSH. Every row in a map must
  * be the same length so the grid stays rectangular.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 5, 2026
  */
 public class Maps {
@@ -15,7 +15,7 @@ public class Maps {
     // The player spawns at the center tile (col 12, row 8), so row 8 is kept
     // clear. Both rivers stop short of the map edges so they can be walked around.
     // 44 x 24 tiles. The open middle gives the player room to kite.
-    
+
     public static final String[] MAP_01 = {
         "############################################",
         "#..#####...................~~~........BBB..#",

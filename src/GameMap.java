@@ -6,7 +6,7 @@
  * (turning each TileType into a color/shape) lives in the GamePanel's draw
  * code, which switches on the TileType.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 4, 2026
  */
 public class GameMap {

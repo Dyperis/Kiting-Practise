@@ -10,7 +10,7 @@
  * x grows to the right, y grows downward. There is intentionally no dependency
  * on Swing/AWT; a Hitbox is pure geometry so it can be unit tested headless.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 4, 2026
  */
 public class Hitbox {

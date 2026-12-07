@@ -1,11 +1,64 @@
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 public class Game {
     // How the player is steered: keyboard (WASD) or click-to-move (MOUSE).
     public enum ControlMode {
         WASD, MOUSE
     }
+
+    // High-level flow of a run. TITLE is the home screen shown first: the world is
+    // not built and nothing runs until the player presses Enter (which loads level
+    // 1). PLAYING runs the simulation; LEVEL_CLEARED shows a banner for a couple of
+    // seconds before auto-advancing; DEFEAT and VICTORY wait for the R key to retry
+    // / restart. In every non-PLAYING state there is no movement, no attacking, and
+    // no enemy updates, but the panel keeps drawing.
+    public enum GameState {
+        TITLE, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY
+    }
+
+    // ---- Level progression --------------------------------------------------
+    // One Level = one map plus its enemy roster. enemyCount is the total; meleeCount
+    // of them are Melee and the remainder are Ranged (so later levels carry more
+    // ranged by using a smaller meleeCount fraction).
+    public static class Level {
+        public final GameMap map;
+        public final int enemyCount;
+        public final int meleeCount;
+
+        public Level(GameMap map, int enemyCount, int meleeCount) {
+            this.map = map;
+            this.enemyCount = enemyCount;
+            this.meleeCount = meleeCount;
+        }
+    }
+
+    // The level table, played in order:
+    //   L1 MAP_03, 4 enemies (2 melee / 2 ranged)
+    //   L2 MAP_01, 7 enemies (2 melee / 5 ranged)
+    //   L3 MAP_02, 10 enemies (3 melee / 7 ranged)  -> more ranged as levels rise
+    public static final Level[] LEVELS = {
+        new Level(GameMap.fromText(Maps.MAP_03), 4, 2),
+        new Level(GameMap.fromText(Maps.MAP_01), 7, 2),
+        new Level(GameMap.fromText(Maps.MAP_02), 10, 3)
+    };
+
+    // Seconds the "Level N cleared" banner stays up before the next level loads.
+    private static final double LEVEL_CLEAR_DELAY = 2.0;
+
+    // Index into LEVELS of the level currently shown/retried.
+    private int levelIndex = 0;
+    // Current flow state (starts on the home screen so nothing runs until Enter).
+    private GameState state = GameState.TITLE;
+    // Counts down the LEVEL_CLEARED pause in seconds.
+    private double levelClearTimer = 0.0;
+    // Shared randomness for enemy placement.
+    private final Random rng = new Random();
+
+    // Enemy movement speeds (px/sec), matching the original demo spawn.
+    private static final double MELEE_SPEED = 160.0;
+    private static final double RANGED_SPEED = 120.0;
 
     private Player player;
     // The world whose solid tiles (TileType.WALL) block movement. Game owns the
@@ -39,7 +92,9 @@ public class Game {
     private double targetX;
     private double targetY;
     private boolean hasTarget = false;
-    private final PathFollower playerFollower = new PathFollower();
+    // Not final: a fresh follower is installed on every level load so any stale
+    // click-to-move route is discarded (PathFollower exposes no clear method).
+    private PathFollower playerFollower = new PathFollower();
 
     // ---- Player attack (homing arrow) --------------------------------------
     // Seconds before the next arrow may be fired. Ticked down every update();
@@ -65,18 +120,128 @@ public class Game {
     private static final double CURSOR_HIT_RADIUS = 48.0; // fallback target pickup radius
     private static final double LOS_SAMPLE_STEP = 8.0;    // line-of-sight sample spacing
 
+    // Builds a game that owns the whole level progression. It starts on the TITLE
+    // home screen: no level is built yet and nothing advances until Enter (which
+    // loads level 1). The player's construct-time coordinates are ignored;
+    // loadLevel repositions it to the level's map center.
     public Game(Player player) {
         this.player = player;
-    }
-
-    // Builds a game whose movement is bounded by a tile map's solid cells.
-    public Game(Player player, GameMap map) {
-        this.player = player;
-        this.map = map;
+        this.state = GameState.TITLE;
     }
 
     public Player getPlayer() {
         return  this.player;
+    }
+
+    // The current level's map, for the panel to detect a level change and bake a
+    // fresh map image for it.
+    public GameMap getMap() {
+        return this.map;
+    }
+
+    // The current flow state, for the panel to decide whether/how to draw a banner.
+    public GameState getState() {
+        return this.state;
+    }
+
+    // 1-based level number for on-screen text ("Level N cleared").
+    public int getLevelNumber() {
+        return this.levelIndex + 1;
+    }
+
+    /*
+     * Rebuilds the entire world for level {@code index} from scratch: swaps in the
+     * level's map, moves the player to its center with full HP, clears every arrow
+     * and ice-ball and the click-to-move path, and spawns the level's enemies at
+     * random ground tiles (ground, hitbox clear, at least 8 tiles from the player).
+     * Leaves the game in PLAYING.
+     */
+    private void loadLevel(int index) {
+        levelIndex = index;
+        Level level = LEVELS[index];
+        this.map = level.map;
+
+        // Player at the map center, HP refilled to full for the new attempt.
+        player.setPosition(map.getWidth() / 2.0, map.getHeight() / 2.0);
+        player.refillHealth();
+
+        // Clear all transient state so the level begins clean.
+        arrows.clear();
+        iceBalls.clear();
+        enemies.clear();
+        hasTarget = false;
+        targetX = 0;
+        targetY = 0;
+        playerFollower = new PathFollower();
+        attackCooldown = 0;
+        touched = false;
+        hidden = false;
+        wasHidden = false;
+
+        // Spawn the roster: meleeCount melee enemies, the rest ranged.
+        int tile = map.getTileSize();
+        double minDist = 8 * tile;
+        for (int i = 0; i < level.enemyCount; i++) {
+            Enemy enemy = (i < level.meleeCount)
+                    ? new Enemy.Melee(0, 0, MELEE_SPEED)
+                    : new Enemy.Ranged(0, 0, RANGED_SPEED);
+            placeRandomly(enemy, player.getX(), player.getY(), minDist);
+            enemies.add(enemy);
+        }
+
+        state = GameState.PLAYING;
+    }
+
+    /*
+     * Moves the enemy to the center of a random GROUND tile where its whole
+     * hitbox is clear of walls and that is at least minDist pixels from
+     * (avoidX, avoidY). Border rows and columns are skipped. Gives up after
+     * 1000 tries and leaves the enemy where it is. (Ported from the old Main.)
+     */
+    private void placeRandomly(Enemy enemy, double avoidX, double avoidY,
+                               double minDist) {
+        int tile = map.getTileSize();
+        double startX = enemy.getX();
+        double startY = enemy.getY();
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            int row = 1 + rng.nextInt(map.getRows() - 2);
+            int col = 1 + rng.nextInt(map.getCols() - 2);
+            if (map.getTile(row, col) != TileType.GROUND) {
+                continue;
+            }
+            double cx = col * tile + tile / 2.0;
+            double cy = row * tile + tile / 2.0;
+            double dx = cx - avoidX;
+            double dy = cy - avoidY;
+            if (Math.sqrt(dx * dx + dy * dy) < minDist) {
+                continue;
+            }
+            enemy.setPosition(cx, cy);
+            if (!map.collidesWithSolid(enemy.getHitbox())) {
+                return;
+            }
+        }
+        enemy.setPosition(startX, startY);
+    }
+
+    // Enter key: from the TITLE home screen, build level 1 and start playing.
+    // Ignored in every other state.
+    public void onEnterPressed() {
+        if (state == GameState.TITLE) {
+            loadLevel(0);
+        }
+    }
+
+    /*
+     * R key: on DEFEAT, retry the current level; on VICTORY, restart from the
+     * first level. Ignored otherwise.
+     */
+    public void onRPressed() {
+        if (state == GameState.DEFEAT) {
+            loadLevel(levelIndex);
+        } else if (state == GameState.VICTORY) {
+            loadLevel(0);
+        }
     }
 
     // The live enemies, for the panel to render and for tests to inspect.
@@ -145,6 +310,9 @@ public class Game {
     // hands it to the player's PathFollower, which plans the A* route on its
     // next update tick.
     public void setMouseTarget(double x, double y) {
+        if (state != GameState.PLAYING) {
+            return;
+        }
         this.targetX = x;
         this.targetY = y;
         this.hasTarget = true;
@@ -163,6 +331,19 @@ public class Game {
      * and record whether any enemy made contact.
      */
     public void update(double dt, int xChange, int yChange) {
+        // ---- Level flow gate: only PLAYING advances the simulation -----------
+        // LEVEL_CLEARED just counts down its banner and auto-loads the next level;
+        // TITLE / DEFEAT / VICTORY freeze completely (the panel still repaints).
+        if (state == GameState.LEVEL_CLEARED) {
+            levelClearTimer -= dt;
+            if (levelClearTimer <= 0) {
+                loadLevel(levelIndex + 1);
+            }
+            return;
+        }
+        if (state != GameState.PLAYING) {
+            return;
+        }
         // Effective speed = baseSpeed * terrain factor. The factor is chosen
         // every frame from the single tile under the player's CENTER: standing
         // in a RIVER halves speed (0.5), any other tile is full speed (1.0).
@@ -304,6 +485,19 @@ public class Game {
 
         // Remember this tick's visibility so the next tick can spot transitions.
         wasHidden = hidden;
+
+        // ---- Level flow: resolve win/lose now that this tick's damage is in. ---
+        // Death is checked FIRST; a level is only cleared when nobody is left.
+        if (player.isDead()) {
+            state = GameState.DEFEAT;
+        } else if (enemies.isEmpty()) {
+            if (levelIndex >= LEVELS.length - 1) {
+                state = GameState.VICTORY;
+            } else {
+                state = GameState.LEVEL_CLEARED;
+                levelClearTimer = LEVEL_CLEAR_DELAY;
+            }
+        }
     }
 
     /*
@@ -344,6 +538,9 @@ public class Game {
      * is spawned from the player's center heading for the chosen target.
      */
     public boolean tryAttack(double cursorX, double cursorY) {
+        if (state != GameState.PLAYING) {
+            return false;
+        }
         if (attackCooldown > 0) {
             return false;
         }

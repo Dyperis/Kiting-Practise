@@ -19,7 +19,7 @@ import java.util.ArrayList;
  * input to the Game, offers a WASD/MOUSE control-mode toggle at the bottom,
  * and starts a continuous animation/game timer.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version April 10, 2026
  */
 
@@ -147,6 +147,15 @@ class GamePanel extends JPanel {
                 }
                 if (e.getKeyCode() == KeyEvent.VK_F) {
                     toggleMaximized();
+                }
+                // Level flow: Enter begins the run from the TITLE screen; R
+                // retries the current level after a defeat or restarts from level
+                // 1 after a victory. Game ignores these keys in every other state.
+                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                    game.onEnterPressed();
+                }
+                if (e.getKeyCode() == KeyEvent.VK_R) {
+                    game.onRPressed();
                 }
                 // Attack: A in MOUSE mode (movement is the mouse there), Space
                 // in WASD mode (where A is the left-movement key).
@@ -441,10 +450,25 @@ class GamePanel extends JPanel {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g;
 
+        // Mirror the Game's current level map. The panel holds no level knowledge
+        // of its own; whenever the Game swaps maps (a level load), the cached
+        // raster is rebaked here so the new terrain is drawn. Cheap identity
+        // check, so it does nothing on the many frames the map is unchanged.
+        if (game.getMap() != gameMap) {
+            setGameMap(game.getMap());
+        }
+
         // Fill the whole panel black first so any letterbox area around the
         // scaled map is solid black.
         g2.setColor(Color.BLACK);
         g2.fillRect(0, 0, getWidth(), getHeight());
+
+        // Home screen: while TITLE, draw only the menu (in screen space) over the
+        // black background and skip the world transform, sprites, HUD and banner.
+        if (game.getState() == Game.GameState.TITLE) {
+            drawTitle(g2);
+            return;
+        }
 
         // Visible play area excludes the bottom WASD/MOUSE bar.
         int barH = bottomBar != null ? bottomBar.getHeight() : 0;
@@ -515,6 +539,106 @@ class GamePanel extends JPanel {
         // Player HP HUD is drawn in screen space (top-left, fixed size) after the
         // world transform is undone.
         drawPlayerHealthHud(g2);
+        // Centered level-flow banner (start / cleared / defeat / victory), also in
+        // screen space, painted outside the scaled world transform.
+        drawStateOverlay(g2);
+    }
+
+    /*
+     * Returns the banner text for the current level-flow state, or null while
+     * PLAYING (no overlay). Kept in one place so drawStateOverlay stays simple.
+     */
+    private String stateMessage() {
+        switch (game.getState()) {
+            case LEVEL_CLEARED:
+                return "Level " + game.getLevelNumber() + " cleared";
+            case DEFEAT:
+                return "Defeat - press R to retry";
+            case VICTORY:
+                return "Victory! - press R to play again";
+            case PLAYING:
+            default:
+                return null;
+        }
+    }
+
+    /*
+     * Paints the centered level-flow banner, if any, in SCREEN space (drawn after
+     * the world transform is restored). A translucent rounded box with bold white
+     * text sits at the middle of the play area (above the bottom bar) so it stays
+     * a fixed size regardless of map scaling. Does nothing while PLAYING.
+     */
+    private void drawStateOverlay(Graphics2D g2) {
+        String message = stateMessage();
+        if (message == null) {
+            return;
+        }
+        int barH = bottomBar != null ? bottomBar.getHeight() : 0;
+        int cx = getWidth() / 2;
+        int cy = (getHeight() - barH) / 2;
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+
+        g2.setFont(getFont().deriveFont(Font.BOLD, 28f));
+        FontMetrics fm = g2.getFontMetrics();
+        int tw = fm.stringWidth(message);
+        int th = fm.getHeight();
+        final int padX = 24;
+        final int padY = 14;
+        int boxX = cx - tw / 2 - padX;
+        int boxY = cy - th / 2 - padY;
+        int boxW = tw + padX * 2;
+        int boxH = th + padY * 2;
+
+        g2.setColor(new Color(0, 0, 0, 200));
+        g2.fillRoundRect(boxX, boxY, boxW, boxH, 16, 16);
+        g2.setColor(Color.WHITE);
+        g2.drawRoundRect(boxX, boxY, boxW, boxH, 16, 16);
+        g2.drawString(message, cx - tw / 2, cy - th / 2 + fm.getAscent());
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
+        }
+    }
+
+    // Paints the home screen while state is TITLE, entirely in SCREEN space (the
+    // world transform is never applied and nothing simulates). Shows the game name
+    // and "Press Enter to start" centered, with the control hints underneath.
+    private void drawTitle(Graphics2D g2) {
+        int barH = bottomBar != null ? bottomBar.getHeight() : 0;
+        int cx = getWidth() / 2;
+        int midY = (getHeight() - barH) / 2;
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(Color.WHITE);
+
+        // Each line is centered on the same x but has its own size/font, so it is
+        // measured and offset individually. Indexed loop only.
+        String[] lines = {
+            "Kiting Trainer",
+            "Press Enter to start",
+            "WASD or mouse to move",
+            "A / Space to attack"
+        };
+        float[] sizes = { 48f, 26f, 20f, 20f };
+        int y = midY - 90;
+        for (int i = 0; i < lines.length; i++) {
+            g2.setFont(getFont().deriveFont(Font.BOLD, sizes[i]));
+            FontMetrics fm = g2.getFontMetrics();
+            String line = lines[i];
+            int tw = fm.stringWidth(line);
+            g2.drawString(line, cx - tw / 2, y + fm.getAscent());
+            // Extra gap after the title; tighter spacing between the hint lines.
+            y += fm.getHeight() + (i == 0 ? 22 : 6);
+        }
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
+        }
     }
 
     /*

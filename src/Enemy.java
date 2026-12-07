@@ -22,7 +22,7 @@ import javax.imageio.ImageIO;
  * Sprites come from the {@code assets/} folder; the draw also outlines the
  * enemy's hitbox in red for debugging.
  *
- * @author Purdue CS
+ * @author  Dang Phan
  * @version December 6, 2026
  */
 public abstract class Enemy implements PathFollower.Mover {

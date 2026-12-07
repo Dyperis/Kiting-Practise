@@ -16,7 +16,7 @@
  * 8x8 square centered on that tip, so the arrow registers a hit when the very
  * front of the sprite touches the enemy.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 6, 2026
  */
 public class Arrow {

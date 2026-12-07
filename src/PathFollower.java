@@ -20,7 +20,7 @@ import java.util.List;
  * (Game for the player and each Enemy) decide the goal and feed it in via
  * {@link #setGoal}.
  *
- * @author Purdue CS
+ * @author Dang Phan
  * @version December 6, 2026
  */
 public class PathFollower {
@@ -56,18 +56,18 @@ public class PathFollower {
     // slide that reaches the waypoint is recognized as "arrived".
     private static final double ARRIVE_EPS = 0.6;
 
-    // Ticks between A* recomputes. Enemies re-path toward a moving player, so a
-    // small interval keeps them responsive. Crucially this is NOT 1: re-planning
-    // every frame would snap the first waypoint back to the actor's own tile
-    // center each tick and stall forward progress (the chase "freezes").
-    private static final int RECOMPUTE_INTERVAL = 8;
+    // Seconds between A* recomputes (counted with the dt passed to update, so it
+    // no longer depends on the frame rate). Each re-plan restarts the route from
+    // the mover's own tile, so re-planning too often makes slow movers (in a
+    // river) keep turning back toward that tile and jitter in place.
+    private static final double RECOMPUTE_INTERVAL = 0.4;
 
     private double goalX;
     private double goalY;
     private boolean hasGoal = false;
     // Frames until the next recompute; forced on setGoal so a new goal is used
     // immediately rather than after a cooldown.
-    private int cooldown = 0;
+    private double cooldown = 0.0;
 
     // The remaining waypoints to follow (index 0 is the next one to head for).
     private final List<Point2D.Double> waypoints = new ArrayList<>();
@@ -82,7 +82,7 @@ public class PathFollower {
         this.goalX = x;
         this.goalY = y;
         this.hasGoal = true;
-        this.cooldown = 0;
+        this.cooldown = 0.0;
     }
 
     /**
@@ -125,7 +125,7 @@ public class PathFollower {
             recomputePath(map, mover);
             cooldown = RECOMPUTE_INTERVAL;
         } else {
-            cooldown--;
+            cooldown -= dt;
         }
         step(mover, map, dt);
     }
@@ -163,12 +163,23 @@ public class PathFollower {
      * recompute this made the actor oscillate in place (and stall on water, where
      * it kept snapping back to the current river tile instead of crossing). Skip
      * such leading waypoints so the mover always commits to a point genuinely
-     * ahead. The final waypoint (the goal) is never pruned.
+     * ahead. A waypoint is skipped if it is very close, OR if it is behind the
+     * mover: the direction to it points away from the waypoint after it
+     * (negative dot product). The distance test alone missed diagonal moves,
+     * where the own-tile anchor can be up to 16 * sqrt(2) = 22.6 px away.
+     * The final waypoint (the goal) is never pruned.
      */
     private void pruneLeadingWaypoints(double cx, double cy) {
         while (waypoints.size() > 1 && index < waypoints.size() - 1) {
             Point2D.Double w = waypoints.get(index);
-            if (Math.hypot(w.x - cx, w.y - cy) <= BACKWARD_PRUNE) {
+            Point2D.Double next = waypoints.get(index + 1);
+            double toWx = w.x - cx;
+            double toWy = w.y - cy;
+            double toNextX = next.x - cx;
+            double toNextY = next.y - cy;
+            boolean close = Math.hypot(toWx, toWy) <= BACKWARD_PRUNE;
+            boolean behind = toWx * toNextX + toWy * toNextY < 0;
+            if (close || behind) {
                 index++;
             } else {
                 break;
