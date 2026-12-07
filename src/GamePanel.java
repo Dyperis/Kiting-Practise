@@ -59,6 +59,12 @@ class GamePanel extends JPanel {
     // The ice-ball texture (assets/EnemyIceBall.png), loaded once at
     // construction. Null if missing, in which case ice-balls aren't drawn.
     private BufferedImage iceBallImage;
+    // Terrain tile textures (each 32x32, matching the tile size), loaded once at
+    // construction. When one is missing, drawMap falls back to that tile's color.
+    private BufferedImage groundImage;
+    private BufferedImage wallImage;
+    private BufferedImage riverImage;
+    private BufferedImage bushImage;
     // The most recent mouse position in panel (screen) coordinates, tracked by
     // a MouseMotionListener. The attack key converts it to map coordinates
     // with the same offset/scale undo the click-to-move handler uses.
@@ -134,6 +140,29 @@ class GamePanel extends JPanel {
             iceBallImage = ImageIO.read(new File("assets/EnemyIceBall.png"));
         } catch (IOException e) {
             iceBallImage = null;
+        }
+        // Load the terrain tile textures once (each 32x32, tolerating missing
+        // files). drawMap paints these instead of flat colors; when one is null
+        // that tile falls back to its original color.
+        try {
+            groundImage = ImageIO.read(new File("assets/Ground.png"));
+        } catch (IOException e) {
+            groundImage = null;
+        }
+        try {
+            wallImage = ImageIO.read(new File("assets/Wall.png"));
+        } catch (IOException e) {
+            wallImage = null;
+        }
+        try {
+            riverImage = ImageIO.read(new File("assets/Water.png"));
+        } catch (IOException e) {
+            riverImage = null;
+        }
+        try {
+            bushImage = ImageIO.read(new File("assets/Bush.png"));
+        } catch (IOException e) {
+            bushImage = null;
         }
 
         // Listen for WASD input (and Esc-to-quit) so the player can be controlled
@@ -261,9 +290,11 @@ class GamePanel extends JPanel {
 
     /*
      * Paints the GameMap grid behind everything else. Loops every cell and,
-     * using a switch on the cell's TileType, fills its square with the color
-     * that represents that terrain. Tiles are axis-aligned squares of size
-     * GameMap.getTileSize() starting at the panel's top-left. If no map has
+     * using a switch on the cell's TileType, draws that terrain's 32x32 texture
+     * (assets/Wall.png, Water.png, Ground.png, Bush.png) into the tile square.
+     * If a texture failed to load, the tile falls back to its original solid
+     * color so the map still reads correctly. Tiles are axis-aligned squares of
+     * size GameMap.getTileSize() starting at the panel's top-left. If no map has
      * been set, this does nothing so the panel still works stand-alone.
      */
     private void drawMap(Graphics2D g2) {
@@ -278,30 +309,35 @@ class GamePanel extends JPanel {
                 int x = c * tileSize;
                 int y = r * tileSize;
 
-                // Pick the visual for this tile by switching on its type.
+                // Pick the texture and a fallback color for this tile by
+                // switching on its type.
+                BufferedImage tex;
+                Color fallback;
                 switch (gameMap.getTile(r, c)) {
                     case RIVER:
-                        g2.setColor(new Color(52, 120, 190)); // water blue
+                        tex = riverImage;
+                        fallback = new Color(52, 120, 190); // water blue
                         break;
                     case WALL:
-                        // Walls that form the map border (first/last row or
-                        // column) read as black; interior walls stay stone gray.
-                        if (r == 0 || r == gameMap.getRows() - 1
-                                || c == 0 || c == gameMap.getCols() - 1) {
-                            g2.setColor(Color.BLACK);
-                        } else {
-                            g2.setColor(new Color(70, 70, 78)); // stone gray
-                        }
+                        tex = wallImage;
+                        fallback = new Color(70, 70, 78);   // stone gray
                         break;
                     case BUSH:
-                        g2.setColor(new Color(28, 92, 40));   // dense green
+                        tex = bushImage;
+                        fallback = new Color(28, 92, 40);   // dense green
                         break;
                     case GROUND:
                     default:
-                        g2.setColor(new Color(60, 140, 70));  // open grass
+                        tex = groundImage;
+                        fallback = new Color(60, 140, 70);  // open grass
                         break;
                 }
-                g2.fillRect(x, y, tileSize, tileSize);
+                if (tex != null) {
+                    g2.drawImage(tex, x, y, tileSize, tileSize, null);
+                } else {
+                    g2.setColor(fallback);
+                    g2.fillRect(x, y, tileSize, tileSize);
+                }
             }
         }
         // Restore the caller's color so painting sprites is unaffected.

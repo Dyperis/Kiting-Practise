@@ -9,6 +9,28 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-07 — Terrain tiles now use real textures instead of flat colors
+
+Replaces the solid-color fill of every map tile with the matching 32x32 texture
+already shipped in `assets/` (Ground.png, Wall.png, Water.png, Bush.png), so the
+map renders as actual tile art. The change is isolated to the rendering layer:
+`Game`, `GameMap`, `Maps`, `TileType`, collision, pathfinding and the test suite
+are untouched, and the map's geometry/rules are unchanged.
+
+- **[`src/GamePanel.java`](src/GamePanel.java):** Added four `BufferedImage`
+  fields (`groundImage`, `wallImage`, `riverImage`, `bushImage`) loaded once in
+  the constructor via `ImageIO.read` (each tolerates a missing file, becoming
+  null). Rewrote `drawMap`: the per-cell `switch` now selects the tile's texture
+  plus a fallback color, and paints with `g2.drawImage(tex, x, y, tileSize,
+  tileSize, null)`; if a texture is null it falls back to the original
+  `fillRect` color (water blue, stone gray, dense green, open grass). Because
+  `drawMap` is baked into `mapImage` (rebuilt only on `setGameMap`), the textures
+  are rasterized once and blitted each frame as before. The textures are 32x32,
+  matching `GameMap.getTileSize()`, so there is no scaling seam.
+  - Note: the previous WALL branch drew map-border walls black and interior
+    walls stone-gray; both now use `Wall.png`. The fallback color used is the
+    interior stone-gray, applied uniformly only if `Wall.png` is missing.
+
 ## 2026-12-07 — Player + enemy sprite flipbook animation (with horizontal facing)
 
 Adds frame-by-frame sprite animation for the player and both enemy types using the

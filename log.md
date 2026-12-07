@@ -462,3 +462,7 @@ Rules:
 - indexed for loops only, no for-each
 
 Don't: change hitbox sizes, movement, Pathfinder, PathFollower, game states, or any test file. no javadoc.
+
+Task: Replace tile from color to actual texture.
+Do: Find Bush, Wall, Water, Ground Texture in asset. Change each tile to match its file. 
+Dont: change map or anyother file that is not needed
