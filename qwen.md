@@ -9,6 +9,62 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-08 — JUnit tests for Pathfinder and PathFollower
+
+Added 9 tests to [`src/JUnitTest.java`](src/JUnitTest.java) (23 → 32, all
+passing via `./build.sh`). Expected values come from the stated routing rules,
+not from reading/observing game behavior; **no game code was changed**. Added
+the `java.awt.geom.Point2D`, `java.util.List` and `assertNotEquals` imports the
+new tests need.
+
+- **Pathfinder** (7 tests): route goes around a wall block (asserts adjacency of
+  consecutive tiles and that no tile lands inside the wall rectangle); start ==
+  goal yields a one-tile path; a goal on a wall tile yields an empty path; a
+  goal sealed by walls on all 8 sides yields an empty path; no diagonal step
+  ever cuts a corner where two walls meet diagonally (both orthogonal side
+  tiles must be open); a 48×48 footprint cannot path through a 1-tile gap in a
+  wall barrier, while a 24×30 footprint passes the same gap (and ends exactly on
+  the goal point).
+- **PathFollower** (2 tests): drives a goal around a wall barrier to completion
+  (`hasGoal()` clears once arrived, mover within 1 px of the goal); with no goal
+  set, `update` never moves the mover. A private `TestMover implements
+  PathFollower.Mover` (a public interface, so no production change) supplies the
+  mover using the documented moveTowards contract. A `boxAtTileCenter` helper
+  builds footprint actors centered on a tile.
+- **No non-test code changes:** `PathFollower.Mover`, `hasGoal`, `setGoal` and
+  `Pathfinder.findPath` already exposed everything needed.
+
+## 2026-12-08 — JUnit tests for GameMap loading/collision and the river rule
+
+Added 12 tests to [`src/JUnitTest.java`](src/JUnitTest.java) (11 → 23, all
+passing via `./build.sh`). Per follow-up feedback the task's originally
+suggested separate test classes were merged into `JUnitTest.java`, which is now
+the single home for all project tests; the temporary `src/GameMapTest.java` was
+created and then removed. Expected values were derived from the stated rules
+(44x24 maps, 1-px wall penetration collides, river halves the per-tick move),
+not by adjusting tests to match observed behavior; no game code was changed.
+
+- **GameMap.fromText:** MAP_01/02/03 each load as 44 cols x 24 rows; uneven rows
+  and unknown tile characters throw `IllegalArgumentException`.
+- **getTileAtPixel:** returns null for points outside the map (left/top edges via
+  negative coords; right/bottom via exactly `getWidth()`/`getHeight()`).
+- **collidesWithSolid:** false on open ground; true when a 24x30 box pokes 1 px
+  into a wall tile; false when the box hangs off (or is fully outside) the edge
+  of a ground-only map — documenting that off-map cells are not solids.
+- **River:** through `Game.update` (headless, no Swing/GamePanel): full base
+  distance on ground, half on a RIVER tile, and the river distance equals
+  exactly half the ground distance for the same dt. A private helper
+  `startGameOn(rows, px, py)` swaps `Game.LEVELS[0]` (a public static final
+  array, so slot contents are assignable without touching game code) to install
+  a tiny test map with 0 enemies, then starts the game and repositions the
+  player via the existing `setPosition`.
+- **No non-test code changes:** `Player.setPosition`, `Game.getPlayer`,
+  `Game.update`, `Game.onEnterPressed` and the public `Game.LEVELS`/`Level`
+  already provided everything needed. Note: `JUnitTest` mutates
+  `Game.LEVELS[0]`, which does not affect the real game (separate process) and
+  is re-installed by each river test.
+- **Docs:** updated the `JUnitTest.java` row in [`CODEMAP.md`](CODEMAP.md).
+
 ## 2026-12-08 — Javadoc conversion across all source classes
 
 Converted the comments on every class and every public method/constructor in

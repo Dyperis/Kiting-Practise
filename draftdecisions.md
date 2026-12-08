@@ -203,3 +203,4 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
 | Bush.png | Bush tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0005 (bush) drawn on top of tile_0001 (grass), scaled 16x16 to 32x32 | CC0 (public domain) |
 
 Pictures drawn in code with Graphics2D (no file): HP bars, state banners, title and help screens, boost slot frames.
+

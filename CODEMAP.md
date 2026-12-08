@@ -20,7 +20,7 @@ pixels (32 px tiles); only GamePanel knows about screen scaling.
 | `TileType.java` | GROUND, WALL, RIVER, BUSH | `isSolid` |
 | `Hitbox.java` | Center-based box geometry, no Swing | `overlaps`, `tileRows`, `tileCols`, `setCenter` |
 | `PixelSprite.java` / `Sprite.java` | Starter sprite drawing (player image at 2x) | `draw`, `setPosition` |
-| `JUnitTest.java` | JUnit tests (Hitbox, Pathfinder) | — |
+| `JUnitTest.java` | JUnit tests (Hitbox, Pathfinder routing rules, PathFollower waypoint following, GameMap loading/collision/pixel-lookup, river half-speed rule via Game+Player) — all project tests live here | — |
 
 Assets: `assets/` (player, enemies with animation frames, arrow, ice ball, boost icons).
 
