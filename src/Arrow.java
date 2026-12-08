@@ -17,7 +17,7 @@
  * front of the sprite touches the enemy.
  *
  * @author Dang Phan
- * @version December 6, 2026
+ * @version December 8, 2026
  */
 public class Arrow {
     // The tip hitbox is a small square centered on the arrow's position.
@@ -35,10 +35,29 @@ public class Arrow {
     // 8x8 collision box, kept centered on the tip (x, y) after every move.
     private final Hitbox hitbox;
 
+    /**
+     * Builds an arrow at (x, y) with {@link #DEFAULT_DAMAGE}, locked onto the
+     * given target.
+     *
+     * @param x      the starting x-coordinate (the arrow's tip), in pixels
+     * @param y      the starting y-coordinate (the arrow's tip), in pixels
+     * @param speed  the flight speed, in pixels per second
+     * @param target the enemy this arrow homes onto for its whole flight
+     */
     public Arrow(double x, double y, double speed, Enemy target) {
         this(x, y, speed, target, DEFAULT_DAMAGE);
     }
 
+    /**
+     * Builds an arrow at (x, y) with an explicit hit damage, locked onto the
+     * given target.
+     *
+     * @param x      the starting x-coordinate (the arrow's tip), in pixels
+     * @param y      the starting y-coordinate (the arrow's tip), in pixels
+     * @param speed  the flight speed, in pixels per second
+     * @param target the enemy this arrow homes onto for its whole flight
+     * @param damage the damage the target loses on a hit
+     */
     public Arrow(double x, double y, double speed, Enemy target, double damage) {
         this.x = x;
         this.y = y;
@@ -49,36 +68,68 @@ public class Arrow {
     }
 
     // ---- Getters (used by the panel for drawing/rotation and by Game) ----
+    /**
+     * Returns the current x-coordinate of the arrow's tip.
+     *
+     * @return the tip x position, in pixels
+     */
     public double getX() {
         return x;
     }
 
+    /**
+     * Returns the current y-coordinate of the arrow's tip.
+     *
+     * @return the tip y position, in pixels
+     */
     public double getY() {
         return y;
     }
 
+    /**
+     * Returns the arrow's flight speed.
+     *
+     * @return the speed, in pixels per second
+     */
     public double getSpeed() {
         return speed;
     }
 
+    /**
+     * Returns the enemy this arrow is locked onto.
+     *
+     * @return the target enemy
+     */
     public Enemy getTarget() {
         return target;
     }
 
+    /**
+     * Returns the damage this arrow deals on a hit.
+     *
+     * @return the hit damage
+     */
     public double getDamage() {
         return damage;
     }
 
+    /**
+     * Returns the arrow's tip hitbox.
+     *
+     * @return the 8x8 collision box centered on the tip
+     */
     public Hitbox getHitbox() {
         return hitbox;
     }
 
-    /*
+    /**
      * Advances the arrow one tick: re-aim at wherever the target is NOW, then
      * travel up to (speed * dt) toward it. Turning before moving every tick is
      * what makes the flight home in on a dodging enemy. The step is capped at
      * the remaining distance so a very fast frame never overshoots the center.
      * The hitbox is re-centered on the new tip position.
+     *
+     * @param dt the timestep in seconds
      */
     public void update(double dt) {
         double dx = target.getX() - x;
@@ -95,9 +146,11 @@ public class Arrow {
         }
     }
 
-    /*
+    /**
      * True when the arrow's tip box overlaps its target's hitbox this tick.
      * The game turns this into the actual hit event (and arrow removal).
+     *
+     * @return true when the arrow's tip currently overlaps its target
      */
     public boolean hasHit() {
         return hitbox.overlaps(target.getHitbox());

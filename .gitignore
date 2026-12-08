@@ -84,3 +84,4 @@ node_modules/
 .mtj.tmp/
 hs_err_pid*
 replay_pid*
+!lib/*.jar

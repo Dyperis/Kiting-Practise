@@ -9,6 +9,33 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-08 — Javadoc conversion across all source classes
+
+Converted the comments on every class and every public method/constructor in
+`src/` to proper Javadoc (`/** */`) with `@param` for each argument and
+`@return` for each non-void result, and standardized each class header to
+`@author Dang Phan` plus today's `@version December 8, 2026`. **No code was
+changed** — only comments (signatures and bodies were copied verbatim into both
+sides of every diff so nothing could drift). Existing class `@version` strings
+(December 6 / April 10, 2026) were bumped to December 8, 2026; classes that had
+no header (TileType, Player, Boost, Game) gained one. Sprite.java and
+PixelSprite.java previously carried `@author Purdue CS` and were set to
+`@author Dang Phan` for consistency with the rest of the codebase.
+JUnitTest.java was left untouched (project rule). Private helpers, field/inline
+comments, and non-public members were intentionally skipped.
+
+- **Files touched:** [`src/Hitbox.java`](src/Hitbox.java),
+  [`src/GameMap.java`](src/GameMap.java), [`src/Maps.java`](src/Maps.java),
+  [`src/TileType.java`](src/TileType.java), [`src/Player.java`](src/Player.java),
+  [`src/Arrow.java`](src/Arrow.java), [`src/IceBall.java`](src/IceBall.java),
+  [`src/Boost.java`](src/Boost.java), [`src/Enemy.java`](src/Enemy.java)
+  (incl. nested Melee/Ranged), [`src/Pathfinder.java`](src/Pathfinder.java),
+  [`src/PathFollower.java`](src/PathFollower.java) (incl. the `Mover` interface),
+  [`src/Game.java`](src/Game.java) (incl. ControlMode/GameState enums and Level),
+  [`src/GamePanel.java`](src/GamePanel.java), [`src/Main.java`](src/Main.java),
+  [`src/Sprite.java`](src/Sprite.java), [`src/PixelSprite.java`](src/PixelSprite.java).
+- **Verification:** `./build.sh` → COMPILE_OK, all 11 JUnit tests pass.
+
 ## 2026-12-07 — Boost system: Flash teleport boost (+ spawn cadence to 5 s)
 
 Adds a fifth boost type, **Flash**: an instant teleport toward the cursor, up to

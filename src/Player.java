@@ -5,6 +5,17 @@ import java.io.File;
 import java.io.IOException;
 import javax.imageio.ImageIO;
 
+/**
+ * Player class
+ * The player-controlled character: it owns its position, base speed, hit points,
+ * collision box (24x30), and the idle/walk flipbook plus facing used for drawing.
+ * It only stores state and moves itself; {@link Game} decides when it takes
+ * damage and how its speed is modified. Implements {@link PathFollower.Mover} so
+ * the same A* follower that drives enemies can also drive click-to-move.
+ *
+ * @author Dang Phan
+ * @version December 8, 2026
+ */
 public class Player implements PathFollower.Mover {
     private Double x;
     private Double y;
@@ -45,6 +56,13 @@ public class Player implements PathFollower.Mover {
     private int health;
     private final int maxHealth;
 
+    /**
+     * Builds a player at (x, y) with full health, default speed, a hitbox
+     * centered on its position, and its sprite frames loaded from disk.
+     *
+     * @param x the starting x-coordinate, in pixels
+     * @param y the starting y-coordinate, in pixels
+     */
     public Player(Double x, Double y) {
         this.x = x;
         this.y = y;
@@ -69,39 +87,82 @@ public class Player implements PathFollower.Mover {
     }
     
     //Getters
+    /**
+     * Returns the player's base movement speed.
+     *
+     * @return the base speed, in pixels per second
+     */
     public Double getBaseSpeed() {
         return this.baseSpeed;
     }
+    /**
+     * Returns the player's current hit points.
+     *
+     * @return the current health
+     */
     public int getHealth() {
         return this.health;
     }
+    /**
+     * Returns the player's maximum hit points.
+     *
+     * @return the maximum health
+     */
     public int getMaxHealth() {
         return this.maxHealth;
     }
     // True once health has reached 0.
+    /**
+     * True once health has reached 0.
+     *
+     * @return true when the player is dead; false otherwise
+     */
     public boolean isDead() {
         return this.health <= 0;
     }
+    /**
+     * Returns the player's current x-coordinate.
+     *
+     * @return the x position, in pixels
+     */
     public double getX() {
         return  this.x;
     }
+    /**
+     * Returns the player's current y-coordinate.
+     *
+     * @return the y position, in pixels
+     */
     public double getY() {
         return this.y;
     }
+    /**
+     * Returns the player's collision box.
+     *
+     * @return the player's hitbox
+     */
     public Hitbox getHitbox() {
         return this.hitbox;
     }
 
     //Setters
+    /**
+     * Sets the player's base movement speed.
+     *
+     * @param speed the new base speed, in pixels per second
+     */
     public void speedUp(double speed) {
         this.baseSpeed = speed;
     }
 
-    /*
+    /**
      * Reduces the player's health by {@code amount}, clamped at 0 (health never
      * goes negative). Game calls this when a melee enemy lands a hit (after its
      * brief cooldown) or an enemy ice-ball connects. A non-negative amount is
      * required.
+     *
+     * @param amount the hit points to subtract; must be non-negative
+     * @throws IllegalArgumentException if amount is negative
      */
     public void takeDamage(double amount) {
         if (amount < 0) {
@@ -113,7 +174,7 @@ public class Player implements PathFollower.Mover {
         }
     }
 
-    /*
+    /**
      * Restores health to its maximum. Game calls this when a level (re)starts so
      * the player begins every level at full HP (including a retry after defeat).
      */
@@ -121,9 +182,12 @@ public class Player implements PathFollower.Mover {
         this.health = maxHealth;
     }
 
-    /*
+    /**
      * Increases the player's health by {@code amount}, clamped at maxHealth (health
      * never goes above maximum). A non-negative amount is required.
+     *
+     * @param amount the hit points to add; must be non-negative
+     * @throws IllegalArgumentException if amount is negative
      */
     public void heal(int amount) {
         if (amount < 0) {
@@ -136,6 +200,14 @@ public class Player implements PathFollower.Mover {
     }
 
     //Methods
+    /**
+     * Moves the player by the given direction deltas at baseSpeed for dt seconds.
+     * The caller (Game) is responsible for undoing the move if it enters a wall.
+     *
+     * @param xChange horizontal direction (-1, 0, or 1)
+     * @param yChange vertical direction (-1, 0, or 1)
+     * @param dt      the timestep in seconds
+     */
     public void movePlayer(int xChange, int yChange, double dt) {
         this.x += xChange * this.baseSpeed * dt;
         this.y += yChange * this.baseSpeed * dt;
@@ -151,13 +223,18 @@ public class Player implements PathFollower.Mover {
         this.hitbox.setCenter(this.x, this.y);
     }
 
-    /*
+    /**
      * Moves the player in a straight line toward (targetX, targetY) at
      * baseSpeed (px/sec), advancing by at most baseSpeed * dt this tick.
      * There is no path finding: the player heads directly at the point and
      * snaps to it once within ARRIVAL_EPS, then stops. Returns true while a
      * move is still in progress, false once the player has reached (or is
      * already at) the target.
+     *
+     * @param targetX the destination x-coordinate, in pixels
+     * @param targetY the destination y-coordinate, in pixels
+     * @param dt      the timestep in seconds
+     * @return true while still en route; false once the target is reached
      */
     public boolean moveTowards(double targetX, double targetY, double dt) {
         double dx = targetX - this.x;
@@ -182,10 +259,13 @@ public class Player implements PathFollower.Mover {
         return true;
     }
 
-    /*
+    /**
      * Hard-set the player's position and re-center its hitbox. Used by
      * PathFollower's collision rollback to restore a saved position exactly
      * (moveTowards can only step, not teleport).
+     *
+     * @param x the new x-coordinate, in pixels
+     * @param y the new y-coordinate, in pixels
      */
     @Override
     public void setPosition(double x, double y) {
@@ -194,13 +274,17 @@ public class Player implements PathFollower.Mover {
         updateHitbox();
     }
 
-    /*
+    /**
      * Advances the walk/idle flipbook by dt seconds. Game calls this once per
      * tick with the player's NET displacement this tick (dx), which also sets
      * facing: a leftward net move mirrors the sprite, a rightward one clears it,
      * and a purely vertical (or blocked, zero-net) move keeps the last facing.
      * While moving the walk frames cycle at WALK_FPS; standing still shows the
      * idle frame and resets the walk cycle to frame 0.
+     *
+     * @param dt       the timestep in seconds
+     * @param isMoving whether the player relocated this tick
+     * @param dx       the net horizontal displacement this tick, for facing
      */
     public void updateAnimation(double dt, boolean isMoving, double dx) {
         if (dx < 0) {
@@ -222,11 +306,13 @@ public class Player implements PathFollower.Mover {
         }
     }
 
-    /*
+    /**
      * Paints the player (idle frame, or the current walk frame while moving)
      * centered on x/y at the same 2x scale as before, mirrored horizontally when
      * facing left. The caller's Graphics2D is already in world-space and may carry
      * the 50%-alpha composite used to show the player hidden in a bush.
+     *
+     * @param g2 the world-space graphics context to draw into
      */
     public void draw(Graphics2D g2) {
         BufferedImage img = this.moving ? this.walkFrames[this.walkIndex] : this.idleImage;

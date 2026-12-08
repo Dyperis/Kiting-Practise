@@ -186,12 +186,13 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
 ---
 
 ## Picture sources
-<!-- Required by the handout: where each picture came from. Fill in every "?" before submitting. No AI-generated pictures may be used. -->
+<!-- Required by the handout: where each picture came from. No AI-generated pictures are used. -->
 
 | File (assets/) | What it is | Source | License / permission |
 |:---|:---|:---|:---|
+| MainCharacter.png | Player (idle) | Drawn by me in Piskel | — |
 | MainCharacter_walk0-3.png | Player walk cycle, 4 frames | Drawn by me in Piskel, edited from MainCharacter.png | — |
-| meleeGhostChaser.png, _0, _1 | Melee enemy + 2 walk frames | Drawn by me in Piskel| — |
+| meleeGhostChaser.png, _0, _1, _2 | Melee enemy + 3 walk frames | Drawn by me in Piskel | — |
 | rangedGhostShooter.png, _0, _1 | Ranged enemy + 2 float frames | Drawn by me in Piskel | — |
 | PlayerArrow.png | Player arrow | Drawn by me in Piskel | — |
 | EnemyIceBall.png | Ranged enemy projectile | Drawn by me in Piskel | — |

@@ -20,7 +20,7 @@ import java.util.ArrayList;
  * and starts a continuous animation/game timer.
  *
  * @author Dang Phan
- * @version April 10, 2026
+ * @version December 8, 2026
  */
 
 class GamePanel extends JPanel {
@@ -98,6 +98,14 @@ class GamePanel extends JPanel {
     private double offsetX;
     private double offsetY;
 
+    /**
+     * Constructs the play-area panel: sets the background color, initializes the
+     * sprite list, wires WASD/mouse input and the control-mode toggle to the
+     * Game, and starts a continuous animation/game timer.
+     *
+     * @param color the background color of the panel
+     * @param game  the simulation this panel renders and feeds input to
+     */
     public GamePanel(Color color, Game game) {
         this.game = game;
         sprites = new ArrayList<>();
@@ -311,9 +319,13 @@ class GamePanel extends JPanel {
                 : base.deriveFont(Font.PLAIN));
     }
 
-    // Registers the tile grid to paint as the world background and bakes it
-    // into mapImage. The image only changes with the map, so it is rebuilt
-    // here (not every frame).
+    /**
+     * Registers the tile grid to paint as the world background and bakes it
+     * into mapImage. The image only changes with the map, so it is rebuilt
+     * here (not every frame).
+     *
+     * @param map the {@link GameMap} to draw as the world background
+     */
     public void setGameMap(GameMap map) {
         this.gameMap = map;
         rebuildMapImage();
@@ -446,7 +458,11 @@ class GamePanel extends JPanel {
         }
     }
 
-    // Method to add sprites to the game panel
+    /**
+     * Adds a sprite to the panel so it is drawn on every repaint.
+     *
+     * @param s the {@link Sprite} to add
+     */
     public void addSprite(Sprite s) {
         this.sprites.add(s);
     }

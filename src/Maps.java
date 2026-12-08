@@ -6,16 +6,15 @@
  * be the same length so the grid stays rectangular.
  *
  * @author Dang Phan
- * @version December 5, 2026
+ * @version December 8, 2026
  */
 public class Maps {
 
-    // The first map: 17 rows x 25 columns (25 x 32 = 800 px wide,
-    // 17 x 32 = 544 px tall, leaving ~56 px below for the WASD/MOUSE toggle).
-    // The player spawns at the center tile (col 12, row 8), so row 8 is kept
-    // clear. Both rivers stop short of the map edges so they can be walked around.
-    // 44 x 24 tiles. The open middle gives the player room to kite.
-
+    /**
+     * The first map: 44 x 24 tiles. The open middle gives the player room to
+     * kite. Both rivers stop short of the map edges so they can be walked
+     * around, and the center row is kept clear for the player's spawn.
+     */
     public static final String[] MAP_01 = {
         "############################################",
         "#..#####...................~~~........BBB..#",
@@ -43,7 +42,9 @@ public class Maps {
         "############################################"
     };
 
-    // 44 x 24 tiles. Walls and river bends create tighter routes around the center.
+    /**
+     * 44 x 24 tiles. Walls and river bends create tighter routes around the center.
+     */
     public static final String[] MAP_02 = {
         "############################################",
         "#..#####........###........~~~........BBB..#",
@@ -71,11 +72,13 @@ public class Maps {
         "############################################"
     };
 
-    // MAP_02 redrawn at about 2x for fullscreen play: 44 columns x 24 rows
-    // (1408 x 768 px), sized to fit a laptop screen with the menu bar and
-    // the WASD/MOUSE bar, so no camera is needed. The border stays 1 tile thick.
-    // Every gap between walls is at least 2 tiles wide, so no passage looks
-    // too narrow to walk through.
+    /**
+     * MAP_02 redrawn at about 2x for fullscreen play: 44 columns x 24 rows
+     * (1408 x 768 px), sized to fit a laptop screen with the menu bar and
+     * the WASD/MOUSE bar, so no camera is needed. The border stays 1 tile thick.
+     * Every gap between walls is at least 2 tiles wide, so no passage looks
+     * too narrow to walk through.
+     */
     public static final String[] MAP_03 = {
         "############################################",
         "#..#####.......####........~~~~.......BBB..#",

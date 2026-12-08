@@ -5,12 +5,24 @@ import java.util.Collections;
 import java.util.List;
 import java.util.PriorityQueue;
 
-/** Eight-direction A* pathfinding on the game's tile grid. */
+/**
+ * Eight-direction A* pathfinding on the game's tile grid.
+ *
+ * @author Dang Phan
+ * @version December 8, 2026
+ */
 public class Pathfinder {
     private static final double SQRT2 = Math.sqrt(2);
     private static final int[] dRow = {-1, -1, -1, 0, 0, 1, 1, 1};
     private static final int[] dCol = {-1, 0, 1, -1, 1, -1, 0, 1};
 
+    /**
+     * Returns the movement cost of entering a tile of the given type. Ground and
+     * bush cost 1, river costs 2, and walls (and any other type) are impassable.
+     *
+     * @param t the tile type to evaluate
+     * @return the traversal cost, or {@link Double#POSITIVE_INFINITY} if impassable
+     */
     public static double tileCost(TileType t) {
         switch (t) {
             case GROUND:
@@ -35,7 +47,16 @@ public class Pathfinder {
         }
     }
 
-    /** Original tile-based API. Both endpoints are included as [row, col]. */
+    /**
+     * Original tile-based API. Both endpoints are included as [row, col].
+     *
+     * @param map      the game map providing tile types and dimensions
+     * @param startRow the row index of the starting tile
+     * @param startCol the column index of the starting tile
+     * @param goalRow  the row index of the goal tile
+     * @param goalCol  the column index of the goal tile
+     * @return the list of [row, col] tiles from start to goal, or an empty list if no path exists
+     */
     public static List<int[]> findPath(GameMap map, int startRow, int startCol,
                                        int goalRow, int goalCol) {
         return findTilePath(map, startRow, startCol, goalRow, goalCol, 1, 1);
@@ -45,6 +66,12 @@ public class Pathfinder {
      * Returns world-pixel centers for a moving character, from its current
      * hitbox center to (goalX, goalY). An empty list means the box cannot
      * make the trip. Follow the points in order, starting at index 1.
+     *
+     * @param map   the game map providing tile types and dimensions
+     * @param actor the moving character's hitbox, used for its footprint and starting center
+     * @param goalX the world-pixel x-coordinate of the goal
+     * @param goalY the world-pixel y-coordinate of the goal
+     * @return the ordered list of world-pixel waypoints, or an empty list if no path exists
      */
     public static List<Point2D.Double> findPath(GameMap map, Hitbox actor,
                                                  double goalX, double goalY) {

@@ -3,31 +3,57 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
+/**
+ * Game class
+ * Owns the whole simulation and level progression: the player, the current map,
+ * the live enemies, in-flight arrows/ice-balls, ground and held boosts, the
+ * active boost effects, and the flow state (title / playing / cleared / defeat
+ * / victory). It applies the collision and combat rules each tick; the
+ * {@link GamePanel} only reads its state to render and forwards input here.
+ *
+ * @author Dang Phan
+ * @version December 8, 2026
+ */
 public class Game {
-    // How the player is steered: keyboard (WASD) or click-to-move (MOUSE).
+    /**
+     * How the player is steered: keyboard (WASD) or click-to-move (MOUSE).
+     */
     public enum ControlMode {
         WASD, MOUSE
     }
 
-    // High-level flow of a run. TITLE is the home screen shown first: the world is
-    // not built and nothing runs until the player presses Enter (which loads level
-    // 1). PLAYING runs the simulation; LEVEL_CLEARED shows a banner for a couple of
-    // seconds before auto-advancing; DEFEAT and VICTORY wait for the R key to retry
-    // / restart. In every non-PLAYING state there is no movement, no attacking, and
-    // no enemy updates, but the panel keeps drawing.
+    /**
+     * High-level flow of a run. TITLE is the home screen shown first: the world is
+     * not built and nothing runs until the player presses Enter (which loads level
+     * 1). PLAYING runs the simulation; LEVEL_CLEARED shows a banner for a couple of
+     * seconds before auto-advancing; DEFEAT and VICTORY wait for the R key to retry
+     * / restart. In every non-PLAYING state there is no movement, no attacking, and
+     * no enemy updates, but the panel keeps drawing.
+     */
     public enum GameState {
         TITLE, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY
     }
 
-    // ---- Level progression --------------------------------------------------
-    // One Level = one map plus its enemy roster. enemyCount is the total; meleeCount
-    // of them are Melee and the remainder are Ranged (so later levels carry more
-    // ranged by using a smaller meleeCount fraction).
+    /**
+     * One Level = one map plus its enemy roster. enemyCount is the total; meleeCount
+     * of them are Melee and the remainder are Ranged (so later levels carry more
+     * ranged by using a smaller meleeCount fraction).
+     */
     public static class Level {
+        /** The map this level is played on. */
         public final GameMap map;
+        /** The total number of enemies to spawn. */
         public final int enemyCount;
+        /** How many of the enemies are Melee (the rest are Ranged). */
         public final int meleeCount;
 
+        /**
+         * Constructs a level entry from its map and enemy roster counts.
+         *
+         * @param map        the map this level is played on
+         * @param enemyCount the total number of enemies to spawn
+         * @param meleeCount how many of the enemies are Melee (the rest are Ranged)
+         */
         public Level(GameMap map, int enemyCount, int meleeCount) {
             this.map = map;
             this.enemyCount = enemyCount;
@@ -35,10 +61,12 @@ public class Game {
         }
     }
 
-    // The level table, played in order:
-    //   L1 MAP_03, 4 enemies (2 melee / 2 ranged)
-    //   L2 MAP_01, 7 enemies (2 melee / 5 ranged)
-    //   L3 MAP_02, 10 enemies (3 melee / 7 ranged)  -> more ranged as levels rise
+    /**
+     * The level table, played in order:
+     *   L1 MAP_03, 4 enemies (2 melee / 2 ranged)
+     *   L2 MAP_01, 7 enemies (2 melee / 5 ranged)
+     *   L3 MAP_02, 10 enemies (3 melee / 7 ranged)  -> more ranged as levels rise
+     */
     public static final Level[] LEVELS = {
         new Level(GameMap.fromText(Maps.MAP_03), 4, 2),
         new Level(GameMap.fromText(Maps.MAP_01), 7, 2),
@@ -173,31 +201,53 @@ public class Game {
     private static final double CURSOR_HIT_RADIUS = 48.0; // fallback target pickup radius
     private static final double LOS_SAMPLE_STEP = 8.0;    // line-of-sight sample spacing
 
-    // Builds a game that owns the whole level progression. It starts on the TITLE
-    // home screen: no level is built yet and nothing advances until Enter (which
-    // loads level 1). The player's construct-time coordinates are ignored;
-    // loadLevel repositions it to the level's map center.
+    /**
+     * Builds a game that owns the whole level progression. It starts on the TITLE
+     * home screen: no level is built yet and nothing advances until Enter (which
+     * loads level 1). The player's construct-time coordinates are ignored;
+     * loadLevel repositions it to the level's map center.
+     *
+     * @param player the player entity this game drives
+     */
     public Game(Player player) {
         this.player = player;
         this.state = GameState.TITLE;
     }
 
+    /**
+     * Returns the player this game drives.
+     *
+     * @return the {@link Player}
+     */
     public Player getPlayer() {
         return  this.player;
     }
 
-    // The current level's map, for the panel to detect a level change and bake a
-    // fresh map image for it.
+    /**
+     * Returns the current level's map, for the panel to detect a level change and
+     * bake a fresh map image for it.
+     *
+     * @return the current {@link GameMap}
+     */
     public GameMap getMap() {
         return this.map;
     }
 
-    // The current flow state, for the panel to decide whether/how to draw a banner.
+    /**
+     * Returns the current flow state, for the panel to decide whether/how to draw
+     * a banner.
+     *
+     * @return the current {@link GameState}
+     */
     public GameState getState() {
         return this.state;
     }
 
-    // 1-based level number for on-screen text ("Level N cleared").
+    /**
+     * Returns the 1-based level number for on-screen text ("Level N cleared").
+     *
+     * @return the current level number (level index + 1)
+     */
     public int getLevelNumber() {
         return this.levelIndex + 1;
     }
@@ -285,15 +335,17 @@ public class Game {
         enemy.setPosition(startX, startY);
     }
 
-    // Enter key: from the TITLE home screen, build level 1 and start playing.
-    // Ignored in every other state.
+    /**
+     * Enter key: from the TITLE home screen, build level 1 and start playing.
+     * Ignored in every other state.
+     */
     public void onEnterPressed() {
         if (state == GameState.TITLE) {
             loadLevel(0);
         }
     }
 
-    /*
+    /**
      * R key: on DEFEAT, retry the current level; on VICTORY, restart from the
      * first level. Ignored otherwise.
      */
@@ -305,35 +357,54 @@ public class Game {
         }
     }
 
-    // The live enemies, for the panel to render and for tests to inspect.
+    /**
+     * Returns the live enemies, for the panel to render and for tests to inspect.
+     *
+     * @return the list of currently living {@link Enemy} objects
+     */
     public List<Enemy> getEnemies() {
         return this.enemies;
     }
 
-    // Registers an enemy with the simulation. Returns it for convenience.
+    /**
+     * Registers an enemy with the simulation.
+     *
+     * @param enemy the enemy to add
+     * @return the added enemy, for convenience
+     */
     public Enemy addEnemy(Enemy enemy) {
         enemies.add(enemy);
         return enemy;
     }
 
-    // True if an enemy is currently overlapping the player this tick.
+    /**
+     * Reports whether an enemy is currently overlapping the player this tick.
+     *
+     * @return true if any enemy's hitbox overlaps the player's this tick
+     */
     public boolean isTouched() {
         return this.touched;
     }
 
-    // True for the tick in which the player is concealed (center on a BUSH).
-    // Set during update() from a fresh isHidden() check; the panel reads it to
-    // fade the player sprite.
+    /**
+     * True for the tick in which the player is concealed (center on a BUSH).
+     * Set during update() from a fresh isHidden() check; the panel reads it to
+     * fade the player sprite.
+     *
+     * @return true while the player is currently hidden
+     */
     public boolean isPlayerHidden() {
         return this.hidden;
     }
 
-    /*
+    /**
      * True when the player is hidden from enemies: the single tile under the
      * player's CENTER is a BUSH. Computed fresh on demand via the map's pixel
      * lookup — there is no timer or hysteresis, so leaving the bush makes the
      * player visible again on the very next tick. A null map (free movement)
      * can never conceal anyone.
+     *
+     * @return true if the tile under the player's center is a BUSH
      */
     public boolean isHidden() {
         if (map == null) {
@@ -342,35 +413,63 @@ public class Game {
         return map.getTileAtPixel(player.getX(), player.getY()) == TileType.BUSH;
     }
 
-
-    // Getters the GamePanel uses to render the mouse-move guide line.
+    /**
+     * Returns the current steering scheme, used by the GamePanel to render the
+     * mouse-move guide line.
+     *
+     * @return the current {@link ControlMode}
+     */
     public ControlMode getMode() {
         return this.mode;
     }
 
+    /**
+     * Reports whether a click-to-move destination is currently pending.
+     *
+     * @return true if the player has a mouse-move target
+     */
     public boolean isHasTarget() {
         return this.hasTarget;
     }
 
+    /**
+     * Returns the world-pixel x-coordinate of the current mouse-move target.
+     *
+     * @return the target x-coordinate
+     */
     public double getTargetX() {
         return this.targetX;
     }
 
+    /**
+     * Returns the world-pixel y-coordinate of the current mouse-move target.
+     *
+     * @return the target y-coordinate
+     */
     public double getTargetY() {
         return this.targetY;
     }
 
-    // Switches the steering scheme. Clearing any pending target so a stale
-    // click doesn't keep moving the player after the mode changes.
+    /**
+     * Switches the steering scheme, clearing any pending target so a stale
+     * click doesn't keep moving the player after the mode changes.
+     *
+     * @param mode the new {@link ControlMode} to steer with
+     */
     public void setMode(ControlMode mode) {
         this.mode = mode;
         this.hasTarget = false;
     }
 
-    // Records a click-to-move destination (panel/world pixel coordinates) and
-    // hands it to the player's PathFollower, which plans the A* route on its
-    // next update tick. Ignored while a Dash is in progress: the dash owns the
-    // player's movement until it ends.
+    /**
+     * Records a click-to-move destination (panel/world pixel coordinates) and
+     * hands it to the player's PathFollower, which plans the A* route on its
+     * next update tick. Ignored while a Dash is in progress: the dash owns the
+     * player's movement until it ends.
+     *
+     * @param x the world-pixel x-coordinate of the destination
+     * @param y the world-pixel y-coordinate of the destination
+     */
     public void setMouseTarget(double x, double y) {
         if (state != GameState.PLAYING || dashTimer > 0) {
             return;
@@ -381,7 +480,7 @@ public class Game {
         playerFollower.setGoal(x, y);
     }
 
-    /*
+    /**
      * Runs one tick of the game.
      * Called continuously by the GamePanel timer (not tied to key presses),
      * so the game never pauses when the player is idle.
@@ -391,6 +490,10 @@ public class Game {
      * avoids walls internally (PathFollower's save/move/restore), so here we
      * only roll the player back out of walls it might have entered this tick
      * and record whether any enemy made contact.
+     *
+     * @param dt      the timestep in seconds since the last tick
+     * @param xChange the horizontal input delta (-1, 0, or 1) for keyboard steering
+     * @param yChange the vertical input delta (-1, 0, or 1) for keyboard steering
      */
     public void update(double dt, int xChange, int yChange) {
         // ---- Level flow gate: only PLAYING advances the simulation -----------
@@ -632,30 +735,45 @@ public class Game {
 
     // ---- Attack ------------------------------------------------------------
 
-    // The in-flight arrows, for the panel to render and for tests to inspect.
+    /**
+     * Returns the in-flight arrows, for the panel to render and for tests to inspect.
+     *
+     * @return the list of {@link Arrow} objects currently in flight
+     */
     public List<Arrow> getArrows() {
         return this.arrows;
     }
 
-    // The in-flight ice-balls, for the panel to render and tests to inspect.
+    /**
+     * Returns the in-flight ice-balls, for the panel to render and tests to inspect.
+     *
+     * @return the list of {@link IceBall} objects currently in flight
+     */
     public List<IceBall> getIceBalls() {
         return this.iceBalls;
     }
 
-    // ---- Boosts ------------------------------------------------------------
-
-    // The boosts lying on the ground, for the panel to render and tests to inspect.
+    /**
+     * Returns the boosts lying on the ground, for the panel to render and tests to inspect.
+     *
+     * @return the list of {@link Boost} objects on the ground
+     */
     public List<Boost> getBoosts() {
         return this.boosts;
     }
 
-    // The boost held in slot {@code slot} (0-2, used by keys 1-3), or null when
-    // the slot is empty.
+    /**
+     * Returns the boost held in {@code slot} (0-2, used by keys 1-3), or null
+     * when the slot is empty.
+     *
+     * @param slot the held-slot index (0-2)
+     * @return the held {@link Boost}, or null if the slot is empty
+     */
     public Boost getHeldBoost(int slot) {
         return heldBoosts[slot];
     }
 
-    /*
+    /**
      * Uses the boost held in {@code slot} (0-2, keys 1-3). Nothing happens when
      * the slot is empty, the index is out of range, or the game is not PLAYING
      * (boosts can only be used while playing). Heal applies its instant effect
@@ -669,6 +787,10 @@ public class Game {
      * Flash instantly teleports toward the cursor (see teleportFlash): if no valid
      * landing spot exists the boost is NOT used up. The slot is emptied on every
      * successful use.
+     *
+     * @param slot    the held-slot index (0-2) to use
+     * @param cursorX the world-pixel x-coordinate of the cursor at use time
+     * @param cursorY the world-pixel y-coordinate of the cursor at use time
      */
     public void useBoost(int slot, double cursorX, double cursorY) {
         if (state != GameState.PLAYING || slot < 0 || slot >= heldBoosts.length) {
@@ -796,20 +918,32 @@ public class Game {
         return !map.collidesWithSolid(hb);
     }
 
-    // Seconds remaining on the active Ghost effect (0 when inactive), for the
-    // panel's "Ghost 3.2s" HUD label.
+    /**
+     * Returns the seconds remaining on the active Ghost effect (0 when inactive),
+     * for the panel's "Ghost 3.2s" HUD label.
+     *
+     * @return the remaining Ghost duration in seconds
+     */
     public double getGhostTimeRemaining() {
         return this.ghostTimer;
     }
 
-    // Seconds remaining on the active Rage effect (0 when inactive), for the
-    // panel's "Rage 3.2s" HUD label.
+    /**
+     * Returns the seconds remaining on the active Rage effect (0 when inactive),
+     * for the panel's "Rage 3.2s" HUD label.
+     *
+     * @return the remaining Rage duration in seconds
+     */
     public double getRageTimeRemaining() {
         return this.rageTimer;
     }
 
-    // Seconds remaining on the active Dash (0 when not dashing), for the panel's
-    // "Dashing" HUD indicator.
+    /**
+     * Returns the seconds remaining on the active Dash (0 when not dashing), for
+     * the panel's "Dashing" HUD indicator.
+     *
+     * @return the remaining Dash duration in seconds
+     */
     public double getDashTimeRemaining() {
         return this.dashTimer;
     }
@@ -855,7 +989,7 @@ public class Game {
         }
     }
 
-    /*
+    /**
      * Attempts to fire one homing arrow at the enemy nearest the cursor,
      * applying every firing rule. Returns true only if an arrow was spawned.
      *
@@ -869,6 +1003,10 @@ public class Game {
      * In MOUSE mode a valid shot first clears the click-move path so the player
      * stands still while firing. On success the cooldown is armed and an arrow
      * is spawned from the player's center heading for the chosen target.
+     *
+     * @param cursorX the world-pixel x-coordinate of the cursor
+     * @param cursorY the world-pixel y-coordinate of the cursor
+     * @return true only if an arrow was spawned
      */
     public boolean tryAttack(double cursorX, double cursorY) {
         if (state != GameState.PLAYING) {

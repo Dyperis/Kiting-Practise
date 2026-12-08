@@ -21,7 +21,7 @@ import java.util.List;
  * "actor" so the route it returns clears solid tiles for a box this size.
  *
  * @author Dang Phan
- * @version December 6, 2026
+ * @version December 8, 2026
  */
 public class IceBall {
     // The collision box is a small square centered on the ball's position.
@@ -58,6 +58,13 @@ public class IceBall {
      * INSTANT. When {@code map} is non-null the route is planned with A*
      * (Pathfinder.findPath) around solid tiles and frozen; with no map the ball
      * simply flies in a straight line to the goal point.
+     *
+     * @param x      the starting x-coordinate (the ball's center), in pixels
+     * @param y      the starting y-coordinate (the ball's center), in pixels
+     * @param speed  the flight speed, in pixels per second
+     * @param target the player this ball is aimed at (used only for hit tests)
+     * @param damage the damage the player loses when this ball connects
+     * @param map    the world to path around, or null for a straight-line throw
      */
     public IceBall(double x, double y, double speed, Player target,
                    double damage, GameMap map) {
@@ -92,35 +99,67 @@ public class IceBall {
     }
 
     // ---- Getters (used by the panel for drawing and by Game) ----
+    /**
+     * Returns the current x-coordinate of the ball's center.
+     *
+     * @return the x position, in pixels
+     */
     public double getX() {
         return x;
     }
 
+    /**
+     * Returns the current y-coordinate of the ball's center.
+     *
+     * @return the y position, in pixels
+     */
     public double getY() {
         return y;
     }
 
+    /**
+     * Returns the ball's flight speed.
+     *
+     * @return the speed, in pixels per second
+     */
     public double getSpeed() {
         return speed;
     }
 
+    /**
+     * Returns the player this ball is aimed at (for hit detection only).
+     *
+     * @return the target player
+     */
     public Player getTarget() {
         return target;
     }
 
+    /**
+     * Returns the damage this ball deals on a hit.
+     *
+     * @return the hit damage
+     */
     public double getDamage() {
         return damage;
     }
 
+    /**
+     * Returns the ball's collision box.
+     *
+     * @return the 10x10 hitbox centered on the ball's position
+     */
     public Hitbox getHitbox() {
         return hitbox;
     }
 
-    /*
+    /**
      * Advances the ball one tick along its FROZEN route. It never re-paths: it
      * just steps up to (speed * dt) toward the current waypoint, and when it
      * arrives, advances to the next. Walking off the end sets {@code finished}.
      * The hitbox is re-centered on the new position and the age is advanced.
+     *
+     * @param dt the timestep in seconds
      */
     public void update(double dt) {
         age += dt;
@@ -151,18 +190,22 @@ public class IceBall {
         hitbox.setCenter(x, y);
     }
 
-    /*
+    /**
      * True when the ball's box overlaps the player's CURRENT hitbox this tick.
      * The game turns this into the actual hit event (damage + ball removal).
+     *
+     * @return true when the ball currently overlaps the player's hitbox
      */
     public boolean hasHit() {
         return hitbox.overlaps(target.getHitbox());
     }
 
-    /*
+    /**
      * True when this ball should be retired without dealing damage: either the
      * player has died, the ball outlived MAX_LIFE, or its frozen route is fully
      * walked and it still hasn't connected (a clean miss).
+     *
+     * @return true when this ball should be removed without applying damage
      */
     public boolean shouldExpire() {
         return finished || age >= MAX_LIFE;
