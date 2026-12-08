@@ -182,3 +182,23 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
   - Multipliers are computed each frame (like the river) instead of changing base values, so effects can't stick around or stack by accident.
 - **Process:** Built in 4 prompts (system + Heal, then Ghost + Rage, then Dash, then Flash) so each could be tested and accepted on its own, with Flash last because it has the trickiest wall rules.
 - **Consequences:** JUnit covers each effect, the 3-slot cap, ground expiry, and that Flash and Dash never leave the player inside a wall.
+
+---
+
+## Picture sources
+<!-- Required by the handout: where each picture came from. Fill in every "?" before submitting. No AI-generated pictures may be used. -->
+
+| File (assets/) | What it is | Source | License / permission |
+|:---|:---|:---|:---|
+| MainCharacter_walk0-3.png | Player walk cycle, 4 frames | Drawn by me in Piskel, edited from MainCharacter.png | — |
+| meleeGhostChaser.png, _0, _1 | Melee enemy + 2 walk frames | Drawn by me in Piskel| — |
+| rangedGhostShooter.png, _0, _1 | Ranged enemy + 2 float frames | Drawn by me in Piskel | — |
+| PlayerArrow.png | Player arrow | Drawn by me in Piskel | — |
+| EnemyIceBall.png | Ranged enemy projectile | Drawn by me in Piskel | — |
+| Heal.png, Ghost.png, Rage.png, Dash.png, Flash.png | Boost icons | Drawn by me in Piskel | — |
+| Water.png | River tile | "Animated Water Top View Tileset (Starter Pack) v3" by Zro Dfects, https://zrodfects.itch.io — frame 1 of the 4th blue row, scaled 16x16 to 32x32 (not animated) | Free for personal and commercial use, modifying allowed, credit requested; the pack itself may not be redistributed on its own |
+| Ground.png | Ground tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0001 (grass), scaled 16x16 to 32x32 | CC0 (public domain); credit to Kenney not required but given |
+| Wall.png | Wall tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0126 (stone brick wall), scaled 16x16 to 32x32 | CC0 (public domain) |
+| Bush.png | Bush tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0005 (bush) drawn on top of tile_0001 (grass), scaled 16x16 to 32x32 | CC0 (public domain) |
+
+Pictures drawn in code with Graphics2D (no file): HP bars, state banners, title and help screens, boost slot frames.

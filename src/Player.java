@@ -121,6 +121,20 @@ public class Player implements PathFollower.Mover {
         this.health = maxHealth;
     }
 
+    /*
+     * Increases the player's health by {@code amount}, clamped at maxHealth (health
+     * never goes above maximum). A non-negative amount is required.
+     */
+    public void heal(int amount) {
+        if (amount < 0) {
+            throw new IllegalArgumentException("heal amount must be >= 0");
+        }
+        this.health += amount;
+        if (this.health > this.maxHealth) {
+            this.health = this.maxHealth;
+        }
+    }
+
     //Methods
     public void movePlayer(int xChange, int yChange, double dt) {
         this.x += xChange * this.baseSpeed * dt;

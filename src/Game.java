@@ -1,4 +1,5 @@
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 
@@ -108,6 +109,58 @@ public class Game {
     // Mirrors the arrows list: Game owns it, the panel draws it (getIceBalls),
     // and update() advances, resolves hits on the player, and removes each tick.
     private final List<IceBall> iceBalls = new ArrayList<>();
+    // ---- Boosts -------------------------------------------------------------
+    // Boosts lying on the ground, awaiting pickup. Mirrors the arrows/iceBalls
+    // lists: Game owns it, the panel draws it (getBoosts), and update() spawns,
+    // expires, and picks up entries each tick.
+    private final List<Boost> boosts = new ArrayList<>();
+    // The player's three held boost slots (slot 0 = key 1, etc.). A slot holds a
+    // picked-up Boost until it is used (useBoost empties it) or the level resets.
+    private final Boost[] heldBoosts = new Boost[3];
+    // Counts down the next ground-boost spawn in seconds (random placement rule
+    // shared with enemy spawning: placed by placeBoostRandomly on a random
+    // clear GROUND tile).
+    private double boostSpawnTimer = 0.0;
+    // Tunable boost settings.
+    private static final double BOOST_SPAWN_INTERVAL = 5.0;  // seconds between spawns
+    private static final double BOOST_LIFETIME = 5.0;        // seconds a ground boost lasts
+    // ---- Boost effects (Ghost, Rage) ------------------------------------------
+    // Seconds remaining on each active timed effect (0 while inactive). Both are
+    // (re)started to BOOST_EFFECT_DURATION when their boost is used and count down
+    // with dt in update(), only while PLAYING; loadLevel resets them. Re-using the
+    // same timed boost while it is active just resets its timer (no stacking).
+    private double ghostTimer = 0.0;
+    private double rageTimer = 0.0;
+    private static final double BOOST_EFFECT_DURATION = 5.0; // seconds a timed boost lasts once used
+    private static final double GHOST_SPEED_FACTOR = 1.3;    // Ghost: player moves 30% faster
+    private static final double RAGE_DAMAGE_FACTOR = 1.2;    // Rage: arrows created while active deal ARROW_DAMAGE * 1.2
+    // ---- Boost effect (Dash) ----------------------------------------------------
+    // While dashTimer > 0 the player is dashing: each update() tick advances it
+    // DASH_SPEED px/sec along (dashDirX, dashDirY), a unit vector from the player
+    // toward the cursor captured when the boost was used. The dash covers
+    // DASH_SPEED * DASH_DURATION = 192 px in 0.2 s and ignores the river factor
+    // (it steps with raw dt, not moveDt). Every dash step uses the normal
+    // collision rule (save x/y, move, restore if map.collidesWithSolid); a blocked
+    // step ends the dash early where the player stands. During a dash, WASD and
+    // click-to-move are ignored and attacking is blocked; starting a dash cancels
+    // any click-to-move path. loadLevel resets the dash.
+    private double dashTimer = 0.0;
+    private double dashDirX = 0.0;
+    private double dashDirY = 0.0;
+    private static final double DASH_SPEED = 960.0;     // px/sec while dashing
+    private static final double DASH_DURATION = 0.2;    // seconds (960 * 0.2 = 192 px = 6 tiles)
+    private static final double DASH_MIN_CURSOR_DIST = 1.0; // cursor nearer than this: boost not used
+    // ---- Boost effect (Flash) ---------------------------------------------------
+    // Flash is an instant teleport toward the cursor, up to FLASH_RANGE (128 px =
+    // 4 tiles). It can cross walls, but the landing spot must be valid: the
+    // player's hitbox fully inside the map and not overlapping a solid tile. If
+    // the target spot is invalid, it is walked back toward the player FLASH_STEP
+    // px at a time and the first valid spot is used; if none is valid farther than
+    // FLASH_MIN_LAND px from the player, the flash does not happen and the boost
+    // is not consumed. A successful flash cancels any click-to-move route.
+    private static final double FLASH_RANGE = 128.0;    // max teleport distance in px
+    private static final double FLASH_STEP = 4.0;       // px between stepped-back landing checks
+    private static final double FLASH_MIN_LAND = 4.0;   // never land closer than this to the player
     // The most recent WASD input deltas, remembered from update() so tryAttack
     // (called from a key press, between ticks) can tell if a move key is held.
     private int lastXChange = 0;
@@ -169,6 +222,14 @@ public class Game {
         arrows.clear();
         iceBalls.clear();
         enemies.clear();
+        boosts.clear();
+        Arrays.fill(heldBoosts, null);
+        boostSpawnTimer = BOOST_SPAWN_INTERVAL;
+        ghostTimer = 0.0;
+        rageTimer = 0.0;
+        dashTimer = 0.0;
+        dashDirX = 0.0;
+        dashDirY = 0.0;
         hasTarget = false;
         targetX = 0;
         targetY = 0;
@@ -308,9 +369,10 @@ public class Game {
 
     // Records a click-to-move destination (panel/world pixel coordinates) and
     // hands it to the player's PathFollower, which plans the A* route on its
-    // next update tick.
+    // next update tick. Ignored while a Dash is in progress: the dash owns the
+    // player's movement until it ends.
     public void setMouseTarget(double x, double y) {
-        if (state != GameState.PLAYING) {
+        if (state != GameState.PLAYING || dashTimer > 0) {
             return;
         }
         this.targetX = x;
@@ -344,11 +406,29 @@ public class Game {
         if (state != GameState.PLAYING) {
             return;
         }
-        // Effective speed = baseSpeed * terrain factor. The factor is chosen
-        // every frame from the single tile under the player's CENTER: standing
-        // in a RIVER halves speed (0.5), any other tile is full speed (1.0).
-        // baseSpeed itself is never altered here, so leaving the river restores
-        // full speed automatically on the next frame (no "exit river" logic).
+        // Tick down the timed boost effects while playing. They only advance in
+        // PLAYING (this whole branch is gated on it) and reset in loadLevel. A
+        // boost used while already active had its timer reset to full in
+        // useBoost, so they never stack.
+        if (ghostTimer > 0) {
+            ghostTimer -= dt;
+            if (ghostTimer < 0) {
+                ghostTimer = 0;
+            }
+        }
+        if (rageTimer > 0) {
+            rageTimer -= dt;
+            if (rageTimer < 0) {
+                rageTimer = 0;
+            }
+        }
+        // Effective speed = baseSpeed * factor. The factor starts at the terrain
+        // value chosen every frame from the tile under the player's CENTER: a
+        // RIVER halves speed (0.5), any other tile is full (1.0). While Ghost is
+        // active it is multiplied by GHOST_SPEED_FACTOR (1.3) for the +30% speed.
+        // baseSpeed itself is never altered, so a river is still slower with Ghost
+        // (0.5 * 1.3) and leaving the river / running out of Ghost restores speed
+        // automatically on the next frame.
         double factor = 1.0;
         if (map != null) {
             int tile = map.getTileSize();
@@ -358,6 +438,9 @@ public class Game {
                     && map.getTile(row, col) == TileType.RIVER) {
                 factor = 0.5;
             }
+        }
+        if (ghostTimer > 0) {
+            factor *= GHOST_SPEED_FACTOR;
         }
         // Scaling the timestep scales the per-frame move (baseSpeed * moveDt)
         // by the terrain factor without changing baseSpeed.
@@ -374,7 +457,11 @@ public class Game {
 
         double startPX = player.getX();
         double startPY = player.getY();
-        if (mode == ControlMode.MOUSE) {
+        if (dashTimer > 0) {
+            // Dash overrides all normal steering: WASD and click-to-move are
+            // ignored and the player is propelled along the saved direction.
+            tickDash(dt);
+        } else if (mode == ControlMode.MOUSE) {
             // The player follows the A* route through the shared PathFollower,
             // exactly like the enemies. hasTarget tracks whether a route is
             // still being walked.
@@ -491,6 +578,31 @@ public class Game {
             }
         }
 
+        // ---- Boosts: spawn on a 5 s cadence, expire after 5 s, pick up on touch. ---
+        // The spawn timer reuses the mob-spawn placement rule (random clear
+        // GROUND tile). A ground boost whose 24x24 box overlaps the player is
+        // moved into the first empty held slot (max 3); when all slots are full
+        // the boost stays on the ground (and still expires).
+        boostSpawnTimer -= dt;
+        if (boostSpawnTimer <= 0) {
+            boostSpawnTimer = BOOST_SPAWN_INTERVAL;
+            spawnRandomBoost();
+        }
+        for (int i = boosts.size() - 1; i >= 0; i--) {
+            Boost boost = boosts.get(i);
+            if (boost.tick(dt)) {
+                boosts.remove(i);
+                continue;
+            }
+            if (player.getHitbox().overlaps(boost.getHitbox())) {
+                int slot = firstEmptyBoostSlot();
+                if (slot >= 0) {
+                    heldBoosts[slot] = boost;
+                    boosts.remove(i);
+                }
+            }
+        }
+
         // Remember this tick's visibility so the next tick can spot transitions.
         wasHidden = hidden;
 
@@ -530,6 +642,219 @@ public class Game {
         return this.iceBalls;
     }
 
+    // ---- Boosts ------------------------------------------------------------
+
+    // The boosts lying on the ground, for the panel to render and tests to inspect.
+    public List<Boost> getBoosts() {
+        return this.boosts;
+    }
+
+    // The boost held in slot {@code slot} (0-2, used by keys 1-3), or null when
+    // the slot is empty.
+    public Boost getHeldBoost(int slot) {
+        return heldBoosts[slot];
+    }
+
+    /*
+     * Uses the boost held in {@code slot} (0-2, keys 1-3). Nothing happens when
+     * the slot is empty, the index is out of range, or the game is not PLAYING
+     * (boosts can only be used while playing). Heal applies its instant effect
+     * through Boost.apply; (cursorX, cursorY) is the cursor in map pixels, which
+     * the aimed boosts (Dash, Flash) use (Heal ignores it). Ghost and Rage instead
+     * (re)start their effect timer here: using one while it is already active
+     * just resets the countdown to BOOST_EFFECT_DURATION (no stacking). Dash
+     * begins a 0.2 s, 192 px move toward the cursor (see tickDash); if the cursor
+     * is on the player (closer than DASH_MIN_CURSOR_DIST) it is treated as a
+     * mis-aim and the boost is NOT used up (the slot keeps it and nothing changes).
+     * Flash instantly teleports toward the cursor (see teleportFlash): if no valid
+     * landing spot exists the boost is NOT used up. The slot is emptied on every
+     * successful use.
+     */
+    public void useBoost(int slot, double cursorX, double cursorY) {
+        if (state != GameState.PLAYING || slot < 0 || slot >= heldBoosts.length) {
+            return;
+        }
+        Boost boost = heldBoosts[slot];
+        if (boost == null) {
+            return;
+        }
+        switch (boost.getType()) {
+            case GHOST:
+                ghostTimer = BOOST_EFFECT_DURATION;
+                break;
+            case RAGE:
+                rageTimer = BOOST_EFFECT_DURATION;
+                break;
+            case DASH: {
+                double ddx = cursorX - player.getX();
+                double ddy = cursorY - player.getY();
+                double dist = Math.sqrt(ddx * ddx + ddy * ddy);
+                // Cursor sitting on the player: nothing to dash toward, so the
+                // boost stays in the slot (early return skips the emptying below).
+                if (dist < DASH_MIN_CURSOR_DIST) {
+                    return;
+                }
+                dashDirX = ddx / dist;
+                dashDirY = ddy / dist;
+                dashTimer = DASH_DURATION;
+                // A dash cancels any click-to-move route.
+                hasTarget = false;
+                playerFollower = new PathFollower();
+                break;
+            }
+            case FLASH: {
+                // No valid landing spot: treat as a mis-aim and keep the boost
+                // (the early return skips the slot-emptying below).
+                if (!tryFlash(cursorX, cursorY)) {
+                    return;
+                }
+                // A flash cancels any click-to-move route.
+                hasTarget = false;
+                playerFollower = new PathFollower();
+                break;
+            }
+            default:
+                boost.apply(player, cursorX, cursorY);
+                break;
+        }
+        heldBoosts[slot] = null;
+    }
+
+    /*
+     * Advances the active Dash by one tick. Moves the player along the saved
+     * direction at DASH_SPEED for however much of the dash budget (dashTimer)
+     * this tick consumes, i.e. step = DASH_SPEED * min(dt, dashTimer). Using the
+     * consumed time (not the full dt) makes the total travel exactly
+     * DASH_SPEED * DASH_DURATION = 192 px instead of overshooting on the last,
+     * partial tick. The move uses the codebase's collision rule (save x/y, move,
+     * restore if the new spot overlaps a solid tile) and ignores the river factor
+     * (it spends real dt, not moveDt), so a dash is never slowed by water. A
+     * blocked step rolls the player back and ends the dash early; otherwise it
+     * ends once the budget runs out.
+     */
+    private void tickDash(double dt) {
+        double used = (dashTimer < dt) ? dashTimer : dt;
+        dashTimer -= used;
+        if (dashTimer < 0) {
+            dashTimer = 0;
+        }
+        double step = DASH_SPEED * used;
+        double savedX = player.getX();
+        double savedY = player.getY();
+        player.setPosition(savedX + dashDirX * step, savedY + dashDirY * step);
+        if (map != null && map.collidesWithSolid(player.getHitbox())) {
+            player.setPosition(savedX, savedY);
+            dashTimer = 0;
+        }
+    }
+
+    /*
+     * Performs a Flash teleport toward (cursorX, cursorY). The desired landing is
+     * the cursor, clamped to FLASH_RANGE from the player. Starting there and
+     * stepping back toward the player FLASH_STEP px at a time, the first spot
+     * whose hitbox is fully inside the map and clear of solid tiles is used (so a
+     * flash can cross walls). Returns true and leaves the player on that spot when
+     * such a landing (more than FLASH_MIN_LAND px away) exists; otherwise restores
+     * the player and returns false (the boost is not used up).
+     */
+    private boolean tryFlash(double cursorX, double cursorY) {
+        if (map == null) {
+            return false;
+        }
+        double dx = cursorX - player.getX();
+        double dy = cursorY - player.getY();
+        double dist = Math.sqrt(dx * dx + dy * dy);
+        // Cursor on (or effectively at) the player: nothing to flash toward.
+        if (dist <= FLASH_MIN_LAND) {
+            return false;
+        }
+        double dirX = dx / dist;
+        double dirY = dy / dist;
+        double maxDist = (dist < FLASH_RANGE) ? dist : FLASH_RANGE;
+        double savedX = player.getX();
+        double savedY = player.getY();
+        // Walk from the farthest allowed spot back toward the player, 4 px at a
+        // time, and land on the first valid one (the target spot is checked first).
+        for (double d = maxDist; d > FLASH_MIN_LAND; d -= FLASH_STEP) {
+            player.setPosition(savedX + dirX * d, savedY + dirY * d);
+            if (isFlashSpotValid()) {
+                return true;
+            }
+        }
+        player.setPosition(savedX, savedY);
+        return false;
+    }
+
+    // True when the player's hitbox (at its current position) lies fully inside
+    // the map and does not overlap any solid tile. Validates a Flash landing spot.
+    private boolean isFlashSpotValid() {
+        Hitbox hb = player.getHitbox();
+        if (hb.left() < 0 || hb.top() < 0
+                || hb.right() > map.getWidth() || hb.bottom() > map.getHeight()) {
+            return false;
+        }
+        return !map.collidesWithSolid(hb);
+    }
+
+    // Seconds remaining on the active Ghost effect (0 when inactive), for the
+    // panel's "Ghost 3.2s" HUD label.
+    public double getGhostTimeRemaining() {
+        return this.ghostTimer;
+    }
+
+    // Seconds remaining on the active Rage effect (0 when inactive), for the
+    // panel's "Rage 3.2s" HUD label.
+    public double getRageTimeRemaining() {
+        return this.rageTimer;
+    }
+
+    // Seconds remaining on the active Dash (0 when not dashing), for the panel's
+    // "Dashing" HUD indicator.
+    public double getDashTimeRemaining() {
+        return this.dashTimer;
+    }
+
+    // Index of the first empty held slot, or -1 when all three are full.
+    private int firstEmptyBoostSlot() {
+        for (int i = 0; i < heldBoosts.length; i++) {
+            if (heldBoosts[i] == null) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /*
+     * Spawns one boost at the center of a random GROUND tile whose 24x24 hitbox
+     * is clear of walls, mirroring placeRandomly's mob-spawn placement rule
+     * (border rows/columns skipped, give up after 1000 tries). The type is drawn
+     * uniformly at random from every Boost.Type that exists, so new types spawn
+     * without touching this method.
+     */
+    private void spawnRandomBoost() {
+        if (map == null) {
+            return;
+        }
+        Boost.Type[] types = Boost.Type.values();
+        Boost.Type type = types[rng.nextInt(types.length)];
+        Boost boost = new Boost(type, 0, 0, BOOST_LIFETIME);
+        int tile = map.getTileSize();
+        for (int attempt = 0; attempt < 1000; attempt++) {
+            int row = 1 + rng.nextInt(map.getRows() - 2);
+            int col = 1 + rng.nextInt(map.getCols() - 2);
+            if (map.getTile(row, col) != TileType.GROUND) {
+                continue;
+            }
+            double cx = col * tile + tile / 2.0;
+            double cy = row * tile + tile / 2.0;
+            boost.setPosition(cx, cy);
+            if (!map.collidesWithSolid(boost.getHitbox())) {
+                boosts.add(boost);
+                return;
+            }
+        }
+    }
+
     /*
      * Attempts to fire one homing arrow at the enemy nearest the cursor,
      * applying every firing rule. Returns true only if an arrow was spawned.
@@ -547,6 +872,10 @@ public class Game {
      */
     public boolean tryAttack(double cursorX, double cursorY) {
         if (state != GameState.PLAYING) {
+            return false;
+        }
+        // No attacking while a Dash is in progress.
+        if (dashTimer > 0) {
             return false;
         }
         if (attackCooldown > 0) {
@@ -578,8 +907,13 @@ public class Game {
             hasTarget = false;
         }
         attackCooldown = ATTACK_COOLDOWN;
+        // Rage: arrows CREATED while the effect is active get boosted damage
+        // (ARROW_DAMAGE * RAGE_DAMAGE_FACTOR). The damage is baked into the arrow
+        // at spawn, so arrows already in flight keep whatever damage they had.
+        double damage = (rageTimer > 0) ? ARROW_DAMAGE * RAGE_DAMAGE_FACTOR
+                : ARROW_DAMAGE;
         arrows.add(new Arrow(player.getX(), player.getY(), ARROW_SPEED, target,
-                ARROW_DAMAGE));
+                damage));
         return true;
     }
 

@@ -466,3 +466,60 @@ Don't: change hitbox sizes, movement, Pathfinder, PathFollower, game states, or 
 Task: Replace tile from color to actual texture.
 Do: Find Bush, Wall, Water, Ground Texture in asset. Change each tile to match its file. 
 Dont: change map or anyother file that is not needed
+
+Task: Build Boost: A Class
+Boost are randomly spawned power up that spawn every 10sec (use the same rule as mob spawn to spawn Boost)
+Walking over a boost(player hit box collided with boost) then it is put into player boost slot. (Max of three at all time) Boost disapear after pick up
+Boost that spawn on the ground expires and disappear after 5sec if no one pick it up. 
+keys 1 / 2 / 3 use the boost in that slot, then the slot empties. empty slot: nothing happens
+Player can only use boost while playing
+24x24 hitbox
+
+DO: 
+Create Heal: +10% of max HP (10 HP), never above max
+Heal.png can be find in asset.
+Game owns the boost list, the 3 held slots, the spawn timer and useBoost(int slot, double cursorX, double cursorY). the cursor isn't used by Heal but later boosts aim with it
+GamePanel: keys 1/2/3 call game.useBoost with the cursor converted to map coords (same conversion as the attack key)
+
+Dont:
+Add any of the remaining boost yet.
+ 
+
+Heal did not over heal, boost expires on time and spawn on time. heal actually heal
+
+Task: Build on the Boost System: Add Rage and Ghost. Spawns pick randomly between all types that exist.
+
+Ghost: player moves 30% faster for 5 s. do NOT change baseSpeed or use speedUp change speed in Game.update by multiplying the speed factor by 1.3. 
+
+Rage: arrows deal 50% more damage for 5 s. apply ARROW_DAMAGE * 1.2 when the arrow is created in tryAttack.  arrows already flying keep their damage.
+
+Do: 
+- using the same one again while active resets its timer to 5 s, no stacking
+- both timers count with dt, only while PLAYING, and reset on loadLevel
+- icons: assets/Ghost.png, assets/Rage.png (ground and slots)
+- in screen space, show the active effects with time left next to the slots (e.g. "Ghost 3.2s")
+
+Dont: 
+change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file.
+
+Add the Dash boost to the existing boost system.
+
+- Dash: the player moves fast toward the cursor, 192 px (6 tiles) over 0.2 s (960 px/s). river doesn't slow it
+- it CANNOT go through walls: every tick of the dash uses the normal collision rule (save x/y, move, if map.collidesWithSolid restore). if blocked, the dash ends early where the player is
+- cursor on the player (distance < 1 px): the boost isn't used up
+- while dashing: WASD and click-to-move are ignored, no attacking. the dash cancels any click-to-move path
+- icon: assets/Dash.png
+
+Don't: change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file. no javadoc.
+
+Add the Flash boost to the existing boost system.
+
+- Flash: instant teleport toward the cursor, max 128 px (4 tiles). if the cursor is closer than 128 px, flash exactly to the cursor
+- it CAN go over walls, but the landing spot must be valid: the player's hitbox is fully inside the map and map.collidesWithSolid is false
+- if the target spot isn't valid, step back toward the player 4 px at a time and land on the first valid spot. if no valid spot is found farther than 4 px from the player, the flash doesn't happen and the boost isn't used up
+- flash cancels any click-to-move path. hiding is rechecked normally next tick
+- icon: assets/Flash.png
+
+Don't: change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file. no javadoc.
+
+Change Booster time to spawn to 5 sec

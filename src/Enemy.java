@@ -357,7 +357,8 @@ public abstract class Enemy implements PathFollower.Mover {
 
         private static final String[] SPRITE_FRAMES = {
             "assets/meleeGhostChaser_0.png",
-            "assets/meleeGhostChaser_1.png"
+            "assets/meleeGhostChaser_1.png",
+            "assets/meleeGhostChaser_2.png"
         };
         // About 5 walk frames per second while chasing.
         private static final double ANIM_FPS = 5.0;

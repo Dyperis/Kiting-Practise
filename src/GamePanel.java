@@ -59,6 +59,17 @@ class GamePanel extends JPanel {
     // The ice-ball texture (assets/EnemyIceBall.png), loaded once at
     // construction. Null if missing, in which case ice-balls aren't drawn.
     private BufferedImage iceBallImage;
+    // Draw scale of the boost sprites: 32x32 textures at 1x, i.e. one tile,
+    // so a ground boost reads as a pickup on the grid.
+    private static final int BOOST_SCALE = 1;
+    // The boost textures, loaded once at construction (null if missing, in
+    // which case that boost type isn't drawn). Keyed by Boost.Type; HEAL, GHOST,
+    // RAGE, DASH and FLASH exist so far, and later boosts add entries here.
+    private BufferedImage healImage;
+    private BufferedImage ghostImage;
+    private BufferedImage rageImage;
+    private BufferedImage dashImage;
+    private BufferedImage flashImage;
     // Terrain tile textures (each 32x32, matching the tile size), loaded once at
     // construction. When one is missing, drawMap falls back to that tile's color.
     private BufferedImage groundImage;
@@ -141,6 +152,32 @@ class GamePanel extends JPanel {
         } catch (IOException e) {
             iceBallImage = null;
         }
+        // Load the boost textures once (tolerate missing files).
+        try {
+            healImage = ImageIO.read(new File("assets/Heal.png"));
+        } catch (IOException e) {
+            healImage = null;
+        }
+        try {
+            ghostImage = ImageIO.read(new File("assets/Ghost.png"));
+        } catch (IOException e) {
+            ghostImage = null;
+        }
+        try {
+            rageImage = ImageIO.read(new File("assets/Rage.png"));
+        } catch (IOException e) {
+            rageImage = null;
+        }
+        try {
+            dashImage = ImageIO.read(new File("assets/Dash.png"));
+        } catch (IOException e) {
+            dashImage = null;
+        }
+        try {
+            flashImage = ImageIO.read(new File("assets/Flash.png"));
+        } catch (IOException e) {
+            flashImage = null;
+        }
         // Load the terrain tile textures once (each 32x32, tolerating missing
         // files). drawMap paints these instead of flat colors; when one is null
         // that tile falls back to its original color.
@@ -188,6 +225,17 @@ class GamePanel extends JPanel {
                 // in WASD mode (where A is the left-movement key).
                 if (e.getKeyCode() == attackKey()) {
                     attackNow();
+                }
+                // Boost use: 1/2/3 trigger the boost held in that slot (Game
+                // ignores empty slots and non-PLAYING states).
+                if (e.getKeyCode() == KeyEvent.VK_1) {
+                    useBoostNow(0);
+                }
+                if (e.getKeyCode() == KeyEvent.VK_2) {
+                    useBoostNow(1);
+                }
+                if (e.getKeyCode() == KeyEvent.VK_3) {
+                    useBoostNow(2);
                 }
                 handleKey(e.getKeyCode(), true);
             }
@@ -418,6 +466,14 @@ class GamePanel extends JPanel {
                 (mouseScreenY - offsetY) / scale);
     }
 
+    // Uses the boost in held slot {@code slot}, passing the cursor in map
+    // pixels (same screen-to-map conversion as attackNow). All use rules
+    // (state gate, empty slot, effect) live in Game.
+    private void useBoostNow(int slot) {
+        game.useBoost(slot, (mouseScreenX - offsetX) / scale,
+                (mouseScreenY - offsetY) / scale);
+    }
+
     /*
      * Paints every in-flight arrow. The caller's transform is already the
      * world-space scale-to-fit one, so arrows draw directly in map pixels.
@@ -546,6 +602,8 @@ class GamePanel extends JPanel {
         drawArrows(g2);
         // Draw every in-flight enemy ice-ball (homing on the player).
         drawIceBalls(g2);
+        // Draw every boost lying on the ground (pickup sprites).
+        drawBoosts(g2);
         // In MOUSE mode, draw a straight guide from the player to the clicked
         // target so the player sees where they are heading (no path finding).
         if (game.getMode() == Game.ControlMode.MOUSE && game.isHasTarget()) {
@@ -563,6 +621,8 @@ class GamePanel extends JPanel {
         // Player HP HUD is drawn in screen space (top-left, fixed size) after the
         // world transform is undone.
         drawPlayerHealthHud(g2);
+        // Held-boost slot HUD (keys 1/2/3) in screen space, below the HP bar.
+        drawBoostHud(g2);
         // Centered level-flow banner (start / cleared / defeat / victory), also in
         // screen space, painted outside the scaled world transform.
         drawStateOverlay(g2);
@@ -684,6 +744,113 @@ class GamePanel extends JPanel {
                     (int) Math.round(ball.getX()) - w / 2,
                     (int) Math.round(ball.getY()) - h / 2, w, h, null);
         }
+    }
+
+    // The texture for a boost type, or null when that type has no image yet.
+    private BufferedImage boostTexture(Boost.Type type) {
+        switch (type) {
+            case HEAL:
+                return healImage;
+            case GHOST:
+                return ghostImage;
+            case RAGE:
+                return rageImage;
+            case DASH:
+                return dashImage;
+            case FLASH:
+                return flashImage;
+            default:
+                return null;
+        }
+    }
+
+    /*
+     * Paints every boost lying on the ground. The caller's transform is the
+     * world-space scale-to-fit one, so boosts draw in map pixels. Each texture
+     * (32x32) is painted at 1x, centered on the boost's position. A type with no
+     * loaded texture is skipped.
+     */
+    private void drawBoosts(Graphics2D g2) {
+        java.util.List<Boost> boosts = game.getBoosts();
+        for (int i = 0; i < boosts.size(); i++) {
+            Boost boost = boosts.get(i);
+            BufferedImage tex = boostTexture(boost.getType());
+            if (tex == null) {
+                continue;
+            }
+            int w = tex.getWidth() * BOOST_SCALE;
+            int h = tex.getHeight() * BOOST_SCALE;
+            g2.drawImage(tex,
+                    (int) Math.round(boost.getX()) - w / 2,
+                    (int) Math.round(boost.getY()) - h / 2, w, h, null);
+        }
+    }
+
+    /*
+     * Paints the three held-boost slots (keys 1/2/3) in SCREEN space, just below
+     * the HP bar. Each slot is a small box; a filled slot shows its boost texture
+     * and a number label, an empty slot shows only the number. To the right of
+     * the slots, any active timed boost (Ghost, Rage) is listed with the seconds
+     * remaining on its effect (e.g. "Ghost 3.2s"); the labels only appear while
+     * the effect is running.
+     */
+    private void drawBoostHud(Graphics2D g2) {
+        final int size = 40;
+        final int x = 12;
+        final int y = 40;
+        final int gap = 8;
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11f));
+        for (int slot = 0; slot < 3; slot++) {
+            int sx = x + slot * (size + gap);
+            g2.setColor(new Color(0, 0, 0, 160));
+            g2.fillRect(sx, y, size, size);
+            g2.setColor(Color.WHITE);
+            g2.drawRect(sx, y, size, size);
+            Boost boost = game.getHeldBoost(slot);
+            if (boost != null) {
+                BufferedImage tex = boostTexture(boost.getType());
+                if (tex != null) {
+                    g2.drawImage(tex, sx + 2, y + 2, size - 4, size - 4, null);
+                }
+            }
+            g2.drawString(String.valueOf(slot + 1), sx + 3, y + size - 4);
+        }
+
+        // Active timed effects, listed to the right of the slots. Each shows the
+        // boost icon and "Name N.Ns" (one decimal) while its Game timer runs.
+        int effectX = x + 3 * (size + gap);
+        int effectY = y + 14;
+        g2.setFont(g2.getFont().deriveFont(Font.BOLD, 13f));
+        g2.setColor(Color.WHITE);
+        double ghostLeft = game.getGhostTimeRemaining();
+        if (ghostLeft > 0) {
+            if (ghostImage != null) {
+                g2.drawImage(ghostImage, effectX, effectY - 12, 14, 14, null);
+            }
+            g2.drawString("Ghost " + oneDecimal(ghostLeft) + "s", effectX + 18, effectY);
+            effectY += 20;
+        }
+        double rageLeft = game.getRageTimeRemaining();
+        if (rageLeft > 0) {
+            if (rageImage != null) {
+                g2.drawImage(rageImage, effectX, effectY - 12, 14, 14, null);
+            }
+            g2.drawString("Rage " + oneDecimal(rageLeft) + "s", effectX + 18, effectY);
+        }
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
+        }
+    }
+
+    // Formats a number to one decimal place without depending on the default
+    // locale (so HUD labels always read like "3.2", never "3,2").
+    private static String oneDecimal(double value) {
+        return String.valueOf(Math.round(value * 10.0) / 10.0);
     }
 
     /*
