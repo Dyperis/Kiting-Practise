@@ -174,7 +174,7 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
 - **Consequences:** The title screen is the only tutorial; level 1 has the fewest enemies so it works as the easy introduction. Home screen was built as its own prompt after the level system, on purpose.
 
 ### Power boost rules (Steps 12-13)
-- **Decision:** A random boost spawns every 10 s on a ground tile and disappears after 5 s if not picked up. Walk over it to pick it up; you can hold at most 3 (a full hand leaves it on the ground). Keys 1/2/3 use a slot. Flash: teleport up to 128 px toward the cursor, may pass walls, but must land where the hitbox fits, otherwise the boost isn't used. Dash: 192 px toward the cursor over 0.2 s, stops at walls. Ghost: +30% speed for 5 s. Heal: +10 HP (10% of 100), never above max. Rage: +20% arrow damage for 5 s. Using Ghost or Rage again resets its timer instead of stacking. Boosts are cleared on a new level.
+- **Decision:** A random boost spawns every 5 s on a ground tile and disappears after 5 s if not picked up, so there is always at least 1 power up on the screen. Walk over it to pick it up; you can hold at most 3 (a full hand leaves it on the ground). Keys 1/2/3 use a slot. Flash: teleport up to 128 px toward the cursor, may pass walls, but must land where the hitbox fits, otherwise the boost isn't used. Dash: 192 px toward the cursor over 0.2 s, stops at walls. Ghost: +30% speed for 5 s. Heal: +10 HP (10% of 100), never above max. Rage: +20% arrow damage for 5 s. Using Ghost or Rage again resets its timer instead of stacking. Boosts are cleared on a new level.
 - **Why:**
   - Boosts that expire on the ground make the player take risks to grab them, which is the point of the twist.
   - The 3-slot limit stops hoarding and forces using them.
@@ -182,3 +182,25 @@ DECISIONS.md: one entry covering fullscreen with a scaled map (logic in map pixe
   - Multipliers are computed each frame (like the river) instead of changing base values, so effects can't stick around or stack by accident.
 - **Process:** Built in 4 prompts (system + Heal, then Ghost + Rage, then Dash, then Flash) so each could be tested and accepted on its own, with Flash last because it has the trickiest wall rules.
 - **Consequences:** JUnit covers each effect, the 3-slot cap, ground expiry, and that Flash and Dash never leave the player inside a wall.
+
+---
+
+## Picture sources
+<!-- Required by the handout: where each picture came from. No AI-generated pictures are used. -->
+
+| File (assets/) | What it is | Source | License / permission |
+|:---|:---|:---|:---|
+| MainCharacter.png | Player (idle) | Drawn by me in Piskel | — |
+| MainCharacter_walk0-3.png | Player walk cycle, 4 frames | Drawn by me in Piskel, edited from MainCharacter.png | — |
+| meleeGhostChaser.png, _0, _1, _2 | Melee enemy + 3 walk frames | Drawn by me in Piskel | — |
+| rangedGhostShooter.png, _0, _1 | Ranged enemy + 2 float frames | Drawn by me in Piskel | — |
+| PlayerArrow.png | Player arrow | Drawn by me in Piskel | — |
+| EnemyIceBall.png | Ranged enemy projectile | Drawn by me in Piskel | — |
+| Heal.png, Ghost.png, Rage.png, Dash.png, Flash.png | Boost icons | Drawn by me in Piskel | — |
+| Water.png | River tile | "Animated Water Top View Tileset (Starter Pack) v3" by Zro Dfects, https://zrodfects.itch.io — frame 1 of the 4th blue row, scaled 16x16 to 32x32 (not animated) | Free for personal and commercial use, modifying allowed, credit requested; the pack itself may not be redistributed on its own |
+| Ground.png | Ground tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0001 (grass), scaled 16x16 to 32x32 | CC0 (public domain); credit to Kenney not required but given |
+| Wall.png | Wall tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0126 (stone brick wall), scaled 16x16 to 32x32 | CC0 (public domain) |
+| Bush.png | Bush tile | "Tiny Town" 1.1 by Kenney, https://kenney.nl/assets/tiny-town — tile_0005 (bush) drawn on top of tile_0001 (grass), scaled 16x16 to 32x32 | CC0 (public domain) |
+
+Pictures drawn in code with Graphics2D (no file): HP bars, state banners, title and help screens, boost slot frames.
+

@@ -21,7 +21,7 @@ import java.util.List;
  * {@link #setGoal}.
  *
  * @author Dang Phan
- * @version December 6, 2026
+ * @version December 8, 2026
  */
 public class PathFollower {
 
@@ -31,19 +31,43 @@ public class PathFollower {
      * rejected. Both {@link Player} and {@link Enemy} implement it.
      */
     public interface Mover {
+        /**
+         * Returns the mover's current world-pixel x-coordinate.
+         *
+         * @return the x-coordinate
+         */
         double getX();
 
+        /**
+         * Returns the mover's current world-pixel y-coordinate.
+         *
+         * @return the y-coordinate
+         */
         double getY();
 
+        /**
+         * Returns the mover's collision hitbox.
+         *
+         * @return the {@link Hitbox}
+         */
         Hitbox getHitbox();
 
         /**
-         * Moves at most (speed * dt) toward (targetX, targetY). Returns true
-         * while still en route, false once the point is reached (snapped to).
+         * Moves at most (speed * dt) toward (targetX, targetY).
+         *
+         * @param targetX the world-pixel x-coordinate to move toward
+         * @param targetY the world-pixel y-coordinate to move toward
+         * @param dt      the timestep in seconds
+         * @return true while still en route, false once the point is reached (snapped to)
          */
         boolean moveTowards(double targetX, double targetY, double dt);
 
-        /** Hard-set the position (and its hitbox) for the collision rollback. */
+        /**
+         * Hard-sets the position (and its hitbox) for the collision rollback.
+         *
+         * @param x the new world-pixel x-coordinate
+         * @param y the new world-pixel y-coordinate
+         */
         void setPosition(double x, double y);
     }
 
@@ -77,6 +101,9 @@ public class PathFollower {
      * Records a brand-new destination and forces a re-plan on the very next
      * update. Used for one-shot goals (a player click) where following the old
      * path for a few frames would feel laggy.
+     *
+     * @param x the world-pixel x-coordinate of the new goal
+     * @param y the world-pixel y-coordinate of the new goal
      */
     public void setGoal(double x, double y) {
         this.goalX = x;
@@ -92,6 +119,9 @@ public class PathFollower {
      * existing waypoint path is kept until that cadence fires. This is what
      * prevents a per-frame re-plan from snapping the actor back onto its current
      * tile center and stalling.
+     *
+     * @param x the world-pixel x-coordinate of the updated target
+     * @param y the world-pixel y-coordinate of the updated target
      */
     public void setTarget(double x, double y) {
         this.goalX = x;
@@ -99,14 +129,29 @@ public class PathFollower {
         this.hasGoal = true;
     }
 
+    /**
+     * Reports whether a destination has been set.
+     *
+     * @return true if this follower currently has a goal
+     */
     public boolean hasGoal() {
         return hasGoal;
     }
 
+    /**
+     * Returns the world-pixel x-coordinate of the current goal.
+     *
+     * @return the goal's x-coordinate
+     */
     public double getGoalX() {
         return goalX;
     }
 
+    /**
+     * Returns the world-pixel y-coordinate of the current goal.
+     *
+     * @return the goal's y-coordinate
+     */
     public double getGoalY() {
         return goalY;
     }
@@ -116,6 +161,10 @@ public class PathFollower {
      * toward the current waypoint using the save/move/restore collision rule.
      * A null {@code map} means there is nothing to path around, so the mover
      * heads in a straight line to the goal.
+     *
+     * @param map   the world for A* and wall collision, or null for free movement
+     * @param mover the entity being driven along the path
+     * @param dt    the timestep in seconds
      */
     public void update(GameMap map, Mover mover, double dt) {
         if (!hasGoal) {

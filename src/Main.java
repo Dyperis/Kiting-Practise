@@ -7,12 +7,16 @@ import java.awt.*;
  * Initializes the GamePanel object and adds sprites
  *
  * @author Dang Phan
- * @version April 10, 2026
+ * @version December 8, 2026
  */
 
 public class Main {
 
-    // Main method for the program
+    /**
+     * Program entry point: launches the Swing GUI on the event dispatch thread.
+     *
+     * @param args command-line arguments (unused)
+     */
     public static void main(String[] args) {
         // Run the GUI
         createGUI();

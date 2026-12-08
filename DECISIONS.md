@@ -1,6 +1,6 @@
 # Project 5 Decision Log
 **Name:** Dang Phan
-**Extra Feature (Twist):** Every 10 seconds one of 5 special power boost (Dash, Flash, Heal, Rage, Ghost) to help you will spawn.
+**Extra Feature (Twist):** Every 5 seconds one of 5 special power boost (Dash, Flash, Heal, Rage, Ghost) to help you will spawn.
 **Why it is the right size:** It introduces incentive for you to take risks when moving around the map. Because abilities let you recover from past mistakes, you are incentivized to at least try to take these power boosts. JUnit Test will verify that all boosts give the correct boost, players can't have more than 3, boosts expiring after not being picked up, flashing and dash can't clip player into terrains. 
 
 ## Decomposition

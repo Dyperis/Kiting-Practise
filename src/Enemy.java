@@ -24,7 +24,7 @@ import javax.imageio.ImageIO;
  * enemy's hitbox in red for debugging.
  *
  * @author  Dang Phan
- * @version December 6, 2026
+ * @version December 8, 2026
  */
 public abstract class Enemy implements PathFollower.Mover {
 
@@ -70,6 +70,22 @@ public abstract class Enemy implements PathFollower.Mover {
     // The shared chase brain: plans A* toward whatever goal we hand it.
     private final PathFollower follower = new PathFollower();
 
+    /**
+     * Constructs an enemy at the given world-pixel position with the supplied
+     * movement speed, hitbox size, flipbook animation frames, health and combat
+     * parameters.
+     *
+     * @param x                      the world-pixel x-coordinate of the enemy center
+     * @param y                      the world-pixel y-coordinate of the enemy center
+     * @param speed                  the movement speed in pixels per second
+     * @param boxW                   the hitbox width in pixels
+     * @param boxH                   the hitbox height in pixels
+     * @param framePaths             the file paths of the walk-animation frames
+     * @param fps                    the animation frame rate while moving
+     * @param maxHealth              the enemy's maximum (and starting) hit points
+     * @param attackDamage           the damage dealt when an attack lands
+     * @param attackCooldownDuration the seconds between successive attacks
+     */
     protected Enemy(double x, double y, double speed, double boxW, double boxH,
                     String[] framePaths, double fps, int maxHealth,
                     double attackDamage, double attackCooldownDuration) {
@@ -98,54 +114,97 @@ public abstract class Enemy implements PathFollower.Mover {
         }
     }
 
-    // ---- Getters ----
+    /**
+     * Returns the world-pixel x-coordinate of this enemy's center.
+     *
+     * @return the x-coordinate
+     */
     @Override
     public double getX() {
         return x;
     }
 
+    /**
+     * Returns the world-pixel y-coordinate of this enemy's center.
+     *
+     * @return the y-coordinate
+     */
     @Override
     public double getY() {
         return y;
     }
 
+    /**
+     * Returns the collision hitbox for this enemy.
+     *
+     * @return this enemy's {@link Hitbox}
+     */
     @Override
     public Hitbox getHitbox() {
         return hitbox;
     }
 
+    /**
+     * Returns this enemy's unmodified movement speed.
+     *
+     * @return the base speed in pixels per second
+     */
     public double getBaseSpeed() {
         return baseSpeed;
     }
 
+    /**
+     * Returns the file path of this enemy's primary sprite image.
+     *
+     * @return the sprite path
+     */
     public String getSpritePath() {
         return spritePath;
     }
 
-    // ---- Health & combat ----
-
+    /**
+     * Returns this enemy's current hit points.
+     *
+     * @return the current health
+     */
     public int getHealth() {
         return health;
     }
 
+    /**
+     * Returns this enemy's maximum hit points.
+     *
+     * @return the maximum health
+     */
     public int getMaxHealth() {
         return maxHealth;
     }
 
+    /**
+     * Returns the damage this enemy deals when an attack lands.
+     *
+     * @return the attack damage
+     */
     public double getAttackDamage() {
         return attackDamage;
     }
 
-    // True once health has reached 0; Game removes dead enemies from its list.
+    /**
+     * Reports whether this enemy has been defeated.
+     *
+     * @return true once health has reached 0; Game removes dead enemies from its list
+     */
     public boolean isDead() {
         return health <= 0;
     }
 
-    /*
+    /**
      * Reduces this enemy's health by {@code amount}, clamped at 0 (health never
      * goes negative). The caller (Game) decides WHEN damage is dealt — a melee
-     * contact, a player arrow, or a ranged ice-ball hit. A non-negative amount
-     * is required.
+     * contact, a player arrow, or a ranged ice-ball hit.
+     *
+     * @param amount the non-negative amount of damage to apply
+     * @throws IllegalArgumentException if {@code amount} is negative
      */
     public void takeDamage(double amount) {
         if (amount < 0) {
@@ -157,19 +216,33 @@ public abstract class Enemy implements PathFollower.Mover {
         }
     }
 
-    // True when this enemy is off cooldown and may attack again.
+    /**
+     * Reports whether this enemy is off cooldown and may attack again.
+     *
+     * @return true when the attack cooldown has elapsed
+     */
     public boolean attackReady() {
         return attackCooldown <= 0;
     }
 
-    // Puts this enemy on cooldown for its configured duration (called by Game
-    // right after its attack lands).
+    /**
+     * Puts this enemy on cooldown for its configured duration (called by Game
+     * right after its attack lands).
+     */
     public void startAttack() {
         attackCooldown = attackCooldownDuration;
     }
 
-    // ---- PathFollower.Mover ----
-
+    /**
+     * Moves this enemy one step toward (targetX, targetY) at its base speed,
+     * advancing by {@code speed * dt} pixels and snapping to the target once
+     * within the arrival epsilon.
+     *
+     * @param targetX the world-pixel x-coordinate to move toward
+     * @param targetY the world-pixel y-coordinate to move toward
+     * @param dt      the timestep in seconds
+     * @return true if the enemy is still some distance from the target, false once reached
+     */
     @Override
     public boolean moveTowards(double targetX, double targetY, double dt) {
         double dx = targetX - this.x;
@@ -187,6 +260,12 @@ public abstract class Enemy implements PathFollower.Mover {
         return true;
     }
 
+    /**
+     * Hard-sets this enemy's position and re-centers its hitbox.
+     *
+     * @param x the new world-pixel x-coordinate of the enemy center
+     * @param y the new world-pixel y-coordinate of the enemy center
+     */
     @Override
     public void setPosition(double x, double y) {
         this.x = x;
@@ -266,6 +345,9 @@ public abstract class Enemy implements PathFollower.Mover {
      * the normal recompute cadence. Used on the hide/unhide transitions so the
      * enemy re-paths the instant the player vanishes (toward last-seen) or
      * reappears (toward the player), rather than waiting up to a full interval.
+     *
+     * @param x the world-pixel x-coordinate to re-path toward
+     * @param y the world-pixel y-coordinate to re-path toward
      */
     public void repathTo(double x, double y) {
         follower.setGoal(x, y);
@@ -273,7 +355,10 @@ public abstract class Enemy implements PathFollower.Mover {
 
     /**
      * Subclasses choose the point to path toward (world pixels) given the
-     * player's current position. Returned as {x, y}.
+     * player's current position.
+     *
+     * @param player the player being chased, used to compute the chase goal
+     * @return a two-element array {x, y} of world-pixel coordinates to path toward
      */
     protected abstract double[] computeTarget(Player player);
 
@@ -282,6 +367,8 @@ public abstract class Enemy implements PathFollower.Mover {
     /**
      * Paints the enemy sprite (centered on x/y) and a red hitbox outline. The
      * caller's Graphics2D is expected to already be in world-space transform.
+     *
+     * @param g2 the graphics context to draw into, already in world-space transform
      */
     public void draw(Graphics2D g2) {
         // Show the current walk frame while moving, otherwise frame 0.
@@ -357,7 +444,8 @@ public abstract class Enemy implements PathFollower.Mover {
 
         private static final String[] SPRITE_FRAMES = {
             "assets/meleeGhostChaser_0.png",
-            "assets/meleeGhostChaser_1.png"
+            "assets/meleeGhostChaser_1.png",
+            "assets/meleeGhostChaser_2.png"
         };
         // About 5 walk frames per second while chasing.
         private static final double ANIM_FPS = 5.0;
@@ -369,11 +457,25 @@ public abstract class Enemy implements PathFollower.Mover {
         // again (contact is continuous, so without this it would drain every tick).
         private static final double ATTACK_COOLDOWN = 0.75;
 
+        /**
+         * Constructs a melee enemy at the given world-pixel position and speed.
+         *
+         * @param x     the world-pixel x-coordinate of the enemy center
+         * @param y     the world-pixel y-coordinate of the enemy center
+         * @param speed the movement speed in pixels per second
+         */
         public Melee(double x, double y, double speed) {
             super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE_FRAMES, ANIM_FPS,
                     MAX_HEALTH, ATTACK_DAMAGE, ATTACK_COOLDOWN);
         }
 
+        /**
+         * Targets the player's current position directly, so this enemy closes to
+         * contact range.
+         *
+         * @param player the player being chased
+         * @return a two-element array {x, y} of the player's world-pixel coordinates
+         */
         @Override
         protected double[] computeTarget(Player player) {
             return new double[] { player.getX(), player.getY() };
@@ -413,10 +515,27 @@ public abstract class Enemy implements PathFollower.Mover {
         private final double preferredRange;
         private final double retreatRange;
 
+        /**
+         * Constructs a ranged enemy at the given world-pixel position and speed,
+         * using the default standoff ranges (preferred 180, retreat 100).
+         *
+         * @param x     the world-pixel x-coordinate of the enemy center
+         * @param y     the world-pixel y-coordinate of the enemy center
+         * @param speed the movement speed in pixels per second
+         */
         public Ranged(double x, double y, double speed) {
             this(x, y, speed, 180.0, 100.0);
         }
 
+        /**
+         * Constructs a ranged enemy with explicit standoff ranges.
+         *
+         * @param x              the world-pixel x-coordinate of the enemy center
+         * @param y              the world-pixel y-coordinate of the enemy center
+         * @param speed          the movement speed in pixels per second
+         * @param preferredRange the distance it tries to approach to
+         * @param retreatRange   the distance it backs off to when closer than this
+         */
         public Ranged(double x, double y, double speed,
                       double preferredRange, double retreatRange) {
             super(x, y, speed, HITBOX_W, HITBOX_H, SPRITE_FRAMES, ANIM_FPS,
@@ -425,11 +544,22 @@ public abstract class Enemy implements PathFollower.Mover {
             this.retreatRange = retreatRange;
         }
 
-        // The distance from the player within which this enemy shoots ice-balls.
+        /**
+         * Returns the distance from the player within which this enemy shoots ice-balls.
+         *
+         * @return the shoot range in pixels
+         */
         public double getShootRange() {
             return SHOOT_RANGE;
         }
 
+        /**
+         * Chooses the standoff point to path toward: approaches when too far,
+         * retreats when too close, and holds position within the shooting band.
+         *
+         * @param player the player being tracked
+         * @return a two-element array {x, y} of world-pixel coordinates to path toward
+         */
         @Override
         protected double[] computeTarget(Player player) {
             double dx = player.getX() - this.x;

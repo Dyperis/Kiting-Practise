@@ -10,8 +10,9 @@
 # Usage:  ./build.sh          -> compile + run all tests
 #         ./build.sh compile  -> compile only (main sources + tests)
 #
-# The original hitbox tests live in src/JUnitTest.java. The gameplay and
-# pathfinding tests live in tests/ and run without opening a Swing window.
+# Note: JUnitTest currently only covers Hitbox/Pathfinder (pure geometry), so
+# it does not exercise Player/Game/GamePanel/Swing. A green run means nothing
+# broke in those files; it does not prove new game logic works.
 
 set -e
 cd "$(dirname "$0")"
@@ -30,9 +31,9 @@ OUT=build
 rm -rf "$OUT"
 mkdir -p "$OUT"
 
+echo "==> Compiling src/*.java (including JUnitTest.java)"
 if [ -n "$JUNIT_JAR" ]; then
-    echo "==> Compiling src/*.java and tests/*.java"
-    javac -cp "$JUNIT_JAR" -d "$OUT" src/*.java tests/*.java
+    javac -cp "$JUNIT_JAR" -d "$OUT" src/*.java
 else
     echo "    WARNING: no JUnit jar found in lib/; compiling non-test sources only"
     find src -name '*.java' ! -name 'JUnitTest.java' -print0 \

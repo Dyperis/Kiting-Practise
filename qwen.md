@@ -9,6 +9,286 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-08 — Tutorial button on the home screen
+
+Added a **Tutorial** button to the bottom control bar (which is always visible,
+including on the TITLE home screen). Clicking it opens a modal, scrollable dialog
+showing the how-to-play text verbatim with a single **Close** button. After the
+dialog closes, keyboard focus is returned to the game panel so WASD/Space controls
+keep working when the game starts. No game rules, sprites, or input handling
+changed.
+
+- [`src/GamePanel.java`](src/GamePanel.java): new `tutorialButton` field;
+  `buildModeSelector` adds the Tutorial button to the bottom bar; new
+  `showTutorial()` builds a non-editable word-wrapping `JTextArea` (the five
+  tutorial bullets joined by blank lines) inside a `JScrollPane`, shows it via
+  `JOptionPane.showOptionDialog` (Close option), then calls
+  `requestFocusInWindow()`. The button's action does not alter the control mode.
+- [`CODEMAP.md`](CODEMAP.md): updated the `GamePanel.java` row (Tutorial button +
+  `showTutorial`).
+
+`./build.sh`: compile OK, 67/67 JUnit tests still pass. (JUnit only covers
+Hitbox/Pathfinder/etc., so the new Swing UI was verified by build + manual
+behavior expectations, not tests.)
+
+## 2026-12-08 — N skip-level key for testing/grading
+
+Added a testing/grading shortcut: pressing **N while PLAYING** skips to the next
+level the same way a normal clear does, and on the last level goes straight to
+VICTORY. N is a no-op in TITLE, LEVEL_CLEARED, DEFEAT and VICTORY. No gameplay,
+boost, enemy-AI, Pathfinder or PathFollower behavior changed, and no test files
+touched.
+
+- [`src/Game.java`](src/Game.java): new `onNPressed()` mirroring the existing
+  `onEnterPressed`/`onRPressed` flow handlers. In `PLAYING`, if
+  `levelIndex >= LEVELS.length - 1` it sets `state = VICTORY`; otherwise it calls
+  `loadLevel(levelIndex + 1)` (identical to the auto-advance path in `update`).
+  Returns immediately in every other state.
+- [`src/GamePanel.java`](src/GamePanel.java): `keyPressed` now forwards
+  `VK_N` to `game.onNPressed()` (next to the existing ENTER/R wiring), and
+  `drawTitle` adds a fifth hint line `"N: skip level (testing)"` (size 20f) under
+  the existing control hints.
+- [`CODEMAP.md`](CODEMAP.md): updated the `Game.java` row (new `onNPressed`
+  method + behavior) and the `GamePanel.java` row (title hint + N forwarding).
+
+`./build.sh`: compile OK, 67/67 JUnit tests still pass.
+
+## 2026-12-08 — JUnit tests for Pathfinder and PathFollower
+
+Added 9 tests to [`src/JUnitTest.java`](src/JUnitTest.java) (23 → 32, all
+passing via `./build.sh`). Expected values come from the stated routing rules,
+not from reading/observing game behavior; **no game code was changed**. Added
+the `java.awt.geom.Point2D`, `java.util.List` and `assertNotEquals` imports the
+new tests need.
+
+- **Pathfinder** (7 tests): route goes around a wall block (asserts adjacency of
+  consecutive tiles and that no tile lands inside the wall rectangle); start ==
+  goal yields a one-tile path; a goal on a wall tile yields an empty path; a
+  goal sealed by walls on all 8 sides yields an empty path; no diagonal step
+  ever cuts a corner where two walls meet diagonally (both orthogonal side
+  tiles must be open); a 48×48 footprint cannot path through a 1-tile gap in a
+  wall barrier, while a 24×30 footprint passes the same gap (and ends exactly on
+  the goal point).
+- **PathFollower** (2 tests): drives a goal around a wall barrier to completion
+  (`hasGoal()` clears once arrived, mover within 1 px of the goal); with no goal
+  set, `update` never moves the mover. A private `TestMover implements
+  PathFollower.Mover` (a public interface, so no production change) supplies the
+  mover using the documented moveTowards contract. A `boxAtTileCenter` helper
+  builds footprint actors centered on a tile.
+- **No non-test code changes:** `PathFollower.Mover`, `hasGoal`, `setGoal` and
+  `Pathfinder.findPath` already exposed everything needed.
+
+## 2026-12-08 — JUnit tests for GameMap loading/collision and the river rule
+
+Added 12 tests to [`src/JUnitTest.java`](src/JUnitTest.java) (11 → 23, all
+passing via `./build.sh`). Per follow-up feedback the task's originally
+suggested separate test classes were merged into `JUnitTest.java`, which is now
+the single home for all project tests; the temporary `src/GameMapTest.java` was
+created and then removed. Expected values were derived from the stated rules
+(44x24 maps, 1-px wall penetration collides, river halves the per-tick move),
+not by adjusting tests to match observed behavior; no game code was changed.
+
+- **GameMap.fromText:** MAP_01/02/03 each load as 44 cols x 24 rows; uneven rows
+  and unknown tile characters throw `IllegalArgumentException`.
+- **getTileAtPixel:** returns null for points outside the map (left/top edges via
+  negative coords; right/bottom via exactly `getWidth()`/`getHeight()`).
+- **collidesWithSolid:** false on open ground; true when a 24x30 box pokes 1 px
+  into a wall tile; false when the box hangs off (or is fully outside) the edge
+  of a ground-only map — documenting that off-map cells are not solids.
+- **River:** through `Game.update` (headless, no Swing/GamePanel): full base
+  distance on ground, half on a RIVER tile, and the river distance equals
+  exactly half the ground distance for the same dt. A private helper
+  `startGameOn(rows, px, py)` swaps `Game.LEVELS[0]` (a public static final
+  array, so slot contents are assignable without touching game code) to install
+  a tiny test map with 0 enemies, then starts the game and repositions the
+  player via the existing `setPosition`.
+- **No non-test code changes:** `Player.setPosition`, `Game.getPlayer`,
+  `Game.update`, `Game.onEnterPressed` and the public `Game.LEVELS`/`Level`
+  already provided everything needed. Note: `JUnitTest` mutates
+  `Game.LEVELS[0]`, which does not affect the real game (separate process) and
+  is re-installed by each river test.
+- **Docs:** updated the `JUnitTest.java` row in [`CODEMAP.md`](CODEMAP.md).
+
+## 2026-12-08 — Javadoc conversion across all source classes
+
+Converted the comments on every class and every public method/constructor in
+`src/` to proper Javadoc (`/** */`) with `@param` for each argument and
+`@return` for each non-void result, and standardized each class header to
+`@author Dang Phan` plus today's `@version December 8, 2026`. **No code was
+changed** — only comments (signatures and bodies were copied verbatim into both
+sides of every diff so nothing could drift). Existing class `@version` strings
+(December 6 / April 10, 2026) were bumped to December 8, 2026; classes that had
+no header (TileType, Player, Boost, Game) gained one. Sprite.java and
+PixelSprite.java previously carried `@author Purdue CS` and were set to
+`@author Dang Phan` for consistency with the rest of the codebase.
+JUnitTest.java was left untouched (project rule). Private helpers, field/inline
+comments, and non-public members were intentionally skipped.
+
+- **Files touched:** [`src/Hitbox.java`](src/Hitbox.java),
+  [`src/GameMap.java`](src/GameMap.java), [`src/Maps.java`](src/Maps.java),
+  [`src/TileType.java`](src/TileType.java), [`src/Player.java`](src/Player.java),
+  [`src/Arrow.java`](src/Arrow.java), [`src/IceBall.java`](src/IceBall.java),
+  [`src/Boost.java`](src/Boost.java), [`src/Enemy.java`](src/Enemy.java)
+  (incl. nested Melee/Ranged), [`src/Pathfinder.java`](src/Pathfinder.java),
+  [`src/PathFollower.java`](src/PathFollower.java) (incl. the `Mover` interface),
+  [`src/Game.java`](src/Game.java) (incl. ControlMode/GameState enums and Level),
+  [`src/GamePanel.java`](src/GamePanel.java), [`src/Main.java`](src/Main.java),
+  [`src/Sprite.java`](src/Sprite.java), [`src/PixelSprite.java`](src/PixelSprite.java).
+- **Verification:** `./build.sh` → COMPILE_OK, all 11 JUnit tests pass.
+
+## 2026-12-07 — Boost system: Flash teleport boost (+ spawn cadence to 5 s)
+
+Adds a fifth boost type, **Flash**: an instant teleport toward the cursor, up to
+128 px (4 tiles); when the cursor is closer than 128 px the player lands exactly
+on it. Flash CAN cross walls, but the landing spot must be valid — the player's
+hitbox fully inside the map and `map.collidesWithSolid` false. When the target
+spot is invalid it is walked back toward the player 4 px at a time and the first
+valid spot is used; if no valid spot exists farther than 4 px from the player,
+the flash does not happen and the boost is NOT consumed (the early return in
+`useBoost` keeps the slot filled). A successful flash cancels any click-to-move
+route; bush hiding is rechecked normally on the next tick (no state added to
+update()). Icon: `assets/Flash.png`. Per follow-up feedback, the boost spawn
+cadence was also changed from 10 s to **5 s** (`BOOST_SPAWN_INTERVAL`).
+
+- **[`src/Boost.java`](src/Boost.java):** `Type` enum now `{HEAL, GHOST, RAGE,
+  DASH, FLASH}`; `apply` untouched (only HEAL acts there — Flash teleports the
+  player through Game.useBoost, noted in the comment).
+- **[`src/Game.java`](src/Game.java):** New constants `FLASH_RANGE=128`,
+  `FLASH_STEP=4`, `FLASH_MIN_LAND=4`. `useBoost` gains a FLASH case calling the
+  new private `tryFlash(cursorX, cursorY)`: it clamps the player→cursor vector to
+  FLASH_RANGE (shorter cursor = exact cursor landing), then steps back 4 px at a
+  time checking `isFlashSpotValid()` (hitbox fully in-map AND not overlapping a
+  solid tile); first valid spot wins via `player.setPosition`. No valid spot →
+  the player is restored and `useBoost` returns WITHOUT emptying the slot. A
+  successful flash cancels click-to-move (`hasTarget=false` + fresh
+  `playerFollower`), same as Dash. Flash is instant, so update()/tick need no
+  changes and `loadLevel` has nothing to reset. `BOOST_SPAWN_INTERVAL` 10.0 → 5.0
+  (comment in update() adjusted accordingly).
+- **[`src/GamePanel.java`](src/GamePanel.java):** Loads `assets/Flash.png`;
+  `boostTexture` maps `FLASH`, so ground FLASH boosts and held slots render the
+  icon. No other drawing changes (Flash has no timed HUD label).
+- **[`CODEMAP.md`](CODEMAP.md):** Game/Boost/GamePanel rows updated for FLASH
+  and the 5 s spawn timer; `tryFlash`/`isFlashSpotValid` listed under Game's
+  key methods.
+
+Untouched per the task: Pathfinder, PathFollower, Hitbox, enemy AI, the
+scaling code, and all test files.
+
+## 2026-12-07 — Boost system: Dash movement boost
+
+Adds a fourth boost type, **Dash**: on use the player rockets toward the cursor
+at 960 px/s for 0.2 s (a 192 px / 6-tile burst). It cannot pass through walls —
+every dash step uses the codebase's normal collision rule (save x/y, move, and
+if `map.collidesWithSolid` restore, ending the dash early where the player is).
+The river does not slow it (it spends real `dt`, not the river-scaled `moveDt`).
+While dashing, WASD and click-to-move are ignored and attacking is blocked; a
+dash also cancels any pending click-to-move route. If the cursor is on the
+player (closer than 1 px) the boost is NOT consumed. Icon: `assets/Dash.png`.
+
+- **[`src/Boost.java`](src/Boost.java):** `Type` enum now `{HEAL, GHOST, RAGE,
+  DASH}`. `apply` still only handles HEAL — Dash moves the player through
+  Game.useBoost/tickDash (documented in the apply comment).
+- **[`src/Game.java`](src/Game.java):** New state `dashTimer` / `dashDirX` /
+  `dashDirY` and constants `DASH_SPEED=960`, `DASH_DURATION=0.2`,
+  `DASH_MIN_CURSOR_DIST=1`. `useBoost` gains a DASH case: it measures the
+  player→cursor vector; if `dist < DASH_MIN_CURSOR_DIST` it returns WITHOUT
+  emptying the slot (boost not used up), otherwise it stores the unit direction,
+  sets `dashTimer = DASH_DURATION`, and cancels click-to-move (`hasTarget=false`
+  + fresh `playerFollower`). `update` runs `tickDash(dt)` as a new first branch
+  of the player-movement block (so WASD and the PathFollower are both skipped
+  while dashing). `tickDash` advances by `DASH_SPEED * min(dt, dashTimer)` along
+  the saved direction with the save/move/restore collision rule (exactly 192 px,
+  river-neutral, ends early on a wall). `tryAttack` now returns false while
+  `dashTimer > 0`; `setMouseTarget` is ignored while dashing. `loadLevel` zeroes
+  the dash. New getter `getDashTimeRemaining()` for the HUD.
+- **[`src/GamePanel.java`](src/GamePanel.java):** Loads `assets/Dash.png`;
+  `boostTexture` maps `DASH`, so ground DASH boosts and held slots render the
+  icon. Dash is a momentary action (no lingering effect), so the HUD effect
+  labels (Ghost/Rage only) are unchanged.
+
+Not touched: Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or
+any test file. `./build.sh` is green (11 tests pass); Dash behavior was verified
+via a throwaway harness (distance == 192 px, on-cursor keeps the boost, attack/
+WASD/click blocked during a dash, wall blocks early, dash cancels click-to-move).
+
+## 2026-12-07 — Boost system: Ghost and Rage timed effects
+
+Extends the Boost pickup system with two new timed power-ups that spawn
+alongside Heal: **Ghost** (player moves 30% faster for 5 s) and **Rage**
+(arrows created while active deal 50% more damage for 5 s). The ground spawn
+now picks a type uniformly at random from every `Boost.Type` that exists, so
+future types spawn for free. Using the same timed boost while it is already
+active resets its 5 s timer (no stacking); both timers count down with `dt`
+only while PLAYING and are cleared by `loadLevel`.
+
+- **[`src/Boost.java`](src/Boost.java):** `Type` enum now `{HEAL, GHOST, RAGE}`.
+  `apply` still only handles HEAL — Ghost/Rage have no player mutation; their
+  timers live in Game (documented in the apply comment).
+- **[`src/Game.java`](src/Game.java):** New state `ghostTimer` / `rageTimer`
+  (seconds left) and constants `BOOST_EFFECT_DURATION=5`,
+  `GHOST_SPEED_FACTOR=1.3`, `RAGE_DAMAGE_FACTOR=1.2`. `update` (PLAYING only)
+  ticks both timers (clamped at 0) and multiplies the existing speed factor by
+  `GHOST_SPEED_FACTOR` while Ghost runs — `baseSpeed` is never touched, and
+  this composes with the river 0.5 factor (river + Ghost = 0.65x). `tryAttack`
+  bakes damage at arrow creation (`ARROW_DAMAGE * RAGE_DAMAGE_FACTOR` while
+  Rage is active), so already-flying arrows keep their damage. `useBoost`
+  switches on type: GHOST/RAGE reset their timer to full, everything else goes
+  through `Boost.apply` as before. `spawnRandomBoost` picks the type via
+  `Boost.Type.values()[rng.nextInt(n)]` instead of hard-coding HEAL.
+  `loadLevel` zeroes both timers. New getters `getGhostTimeRemaining()` /
+  `getRageTimeRemaining()` for the HUD.
+- **[`src/GamePanel.java`](src/GamePanel.java):** Loads `assets/Ghost.png` and
+  `assets/Rage.png`; `boostTexture` maps the two new types, so ground boosts
+  and held slots render their icons. `drawBoostHud` now lists active effects to
+  the right of the slots — icon plus "Ghost 3.2s" / "Rage 4.7s" (one decimal
+  via a locale-proof `oneDecimal` helper) — shown only while the timer runs.
+- Untouched per task: Pathfinder, PathFollower, Hitbox, enemy AI, the
+  scaling/view code, and all test files. `speedUp` was not used.
+
+Verification: `./build.sh` — compile clean, 11/11 existing tests pass.
+
+## 2026-12-07 — Boost pickup system (Heal power-up)
+
+Adds the first Boost power-up, `Heal`, and the boost infrastructure it needs:
+random ground spawns on a 10s cadence (reusing the mob-spawn placement rule),
+5s expiry on the ground, pickup on hitbox contact into a 3-slot held inventory,
+and use via keys 1/2/3 while PLAYING. Game owns the boost list, the held slots,
+the spawn timer and `useBoost`; the panel only forwards input and draws.
+
+- **[`src/Boost.java`](src/Boost.java) (new):** One power-up — `Type` enum
+  (currently just `HEAL`), center position, a 24x24 `Hitbox`, a `timeRemaining`
+  ground-expiry countdown advanced by `tick(dt)`, and `apply(player, cursorX,
+  cursorY)`. Heal restores 10% of max HP (never above max) via `player.heal`;
+  the cursor args are ignored now but reserved for future aimed boosts.
+  `setPosition` recenters the hitbox and exists only for spawn placement.
+- **[`src/Player.java`](src/Player.java):** Added `heal(int amount)` that raises
+  health clamped at `maxHealth` (mirror of `takeDamage`, throws on negative).
+- **[`src/Game.java`](src/Game.java):** Added `boosts` ground list, a
+  `heldBoosts[3]` array (slot 0 = key 1), `boostSpawnTimer`, and constants
+  `BOOST_SPAWN_INTERVAL=10` / `BOOST_LIFETIME=5`. In `update` (PLAYING only):
+  the timer reuses `placeRandomly`'s rule via a new `spawnRandomBoost`
+  (random clear GROUND tile, 1000 tries, null-map guarded); each ground boost
+  ticks (removed on expiry) and, if its hitbox overlaps the player, moves into
+  `firstEmptyBoostSlot` and disappears (stays on ground when all 3 are full).
+  New `useBoost(slot, cursorX, cursorY)` does nothing unless PLAYING and the
+  slot is filled, applies the effect and empties the slot. `loadLevel` clears
+  `boosts`, nulls `heldBoosts`, and resets `boostSpawnTimer`. Getters
+  `getBoosts` / `getHeldBoost` for the panel/tests.
+- **[`src/GamePanel.java`](src/GamePanel.java):** Loads `assets/Heal.png`
+  (32x32, drawn at 1x = one tile). Keys 1/2/3 call `useBoostNow(slot)` which
+  maps the cursor to map pixels with the same screen→world transform as
+  `attackNow` and invokes `game.useBoost`. New draws: `drawBoosts` (ground
+  boosts, in world space, wired into `paintComponent` after ice balls) and
+  `drawBoostHud` (three labeled slot boxes under the HP bar, screen space).
+  `boostTexture(type)` maps a `Boost.Type` to its image for both.
+- **[`CODEMAP.md`](CODEMAP.md):** Added the `Boost.java` row and updated the
+  `Game.java` / `GamePanel.java` / `Player.java` ownership + key-method cells.
+
+Scope note: only `Heal` was requested; the remaining boost types are intentionally
+not added yet (the `Type` enum, texture switch, and spawn default all leave room
+for them). `./build.sh` compiles clean and all 11 JUnit tests still pass (the
+suite covers Hitbox/Pathfinder, so it does not exercise the new boost logic).
+
 ## 2026-12-07 — Terrain tiles now use real textures instead of flat colors
 
 Replaces the solid-color fill of every map tile with the matching 32x32 texture

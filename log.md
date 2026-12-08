@@ -466,3 +466,116 @@ Don't: change hitbox sizes, movement, Pathfinder, PathFollower, game states, or 
 Task: Replace tile from color to actual texture.
 Do: Find Bush, Wall, Water, Ground Texture in asset. Change each tile to match its file. 
 Dont: change map or anyother file that is not needed
+
+Task: Build Boost: A Class
+Boost are randomly spawned power up that spawn every 10sec (use the same rule as mob spawn to spawn Boost)
+Walking over a boost(player hit box collided with boost) then it is put into player boost slot. (Max of three at all time) Boost disapear after pick up
+Boost that spawn on the ground expires and disappear after 5sec if no one pick it up. 
+keys 1 / 2 / 3 use the boost in that slot, then the slot empties. empty slot: nothing happens
+Player can only use boost while playing
+24x24 hitbox
+
+DO: 
+Create Heal: +10% of max HP (10 HP), never above max
+Heal.png can be find in asset.
+Game owns the boost list, the 3 held slots, the spawn timer and useBoost(int slot, double cursorX, double cursorY). the cursor isn't used by Heal but later boosts aim with it
+GamePanel: keys 1/2/3 call game.useBoost with the cursor converted to map coords (same conversion as the attack key)
+
+Dont:
+Add any of the remaining boost yet.
+ 
+
+Heal did not over heal, boost expires on time and spawn on time. heal actually heal
+
+Task: Build on the Boost System: Add Rage and Ghost. Spawns pick randomly between all types that exist.
+
+Ghost: player moves 30% faster for 5 s. do NOT change baseSpeed or use speedUp change speed in Game.update by multiplying the speed factor by 1.3. 
+
+Rage: arrows deal 50% more damage for 5 s. apply ARROW_DAMAGE * 1.2 when the arrow is created in tryAttack.  arrows already flying keep their damage.
+
+Do: 
+- using the same one again while active resets its timer to 5 s, no stacking
+- both timers count with dt, only while PLAYING, and reset on loadLevel
+- icons: assets/Ghost.png, assets/Rage.png (ground and slots)
+- in screen space, show the active effects with time left next to the slots (e.g. "Ghost 3.2s")
+
+Dont: 
+change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file.
+
+Add the Dash boost to the existing boost system.
+
+- Dash: the player moves fast toward the cursor, 192 px (6 tiles) over 0.2 s (960 px/s). river doesn't slow it
+- it CANNOT go through walls: every tick of the dash uses the normal collision rule (save x/y, move, if map.collidesWithSolid restore). if blocked, the dash ends early where the player is
+- cursor on the player (distance < 1 px): the boost isn't used up
+- while dashing: WASD and click-to-move are ignored, no attacking. the dash cancels any click-to-move path
+- icon: assets/Dash.png
+
+Don't: change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file. no javadoc.
+
+Add the Flash boost to the existing boost system.
+
+- Flash: instant teleport toward the cursor, max 128 px (4 tiles). if the cursor is closer than 128 px, flash exactly to the cursor
+- it CAN go over walls, but the landing spot must be valid: the player's hitbox is fully inside the map and map.collidesWithSolid is false
+- if the target spot isn't valid, step back toward the player 4 px at a time and land on the first valid spot. if no valid spot is found farther than 4 px from the player, the flash doesn't happen and the boost isn't used up
+- flash cancels any click-to-move path. hiding is rechecked normally next tick
+- icon: assets/Flash.png
+
+Don't: change Pathfinder, PathFollower, Hitbox, enemy AI, the scaling code, or any test file. no javadoc.
+
+Change Booster time to spawn to 5 sec
+
+Write JUnit tests. This task overrides the "don't edit test files" rule: you may edit src/JUnitTest.java or add new test classes in src/ (e.g. BoostTest.java, GameRulesTest.java).
+
+IMPORTANT: expected values come from the rules below, not from reading the code. If a test fails, do NOT change game code and do NOT weaken the test: list the failing tests and why.
+
+Test (no Swing, no GamePanel):
+- Hitbox: tileCols(32) for a box at (0,0,10,10) is {-1, 0}; setCenter moves edges and keeps size; zero-width box on a boundary
+- GameMap: fromText loads MAP_01/02/03 as 44x24; uneven rows throw; unknown char throws; getTileAtPixel returns null outside the map
+- Collision: open ground false, touching a wall by 1 px true, off the map edge
+- Pathfinder: goes around a wall; same tile -> one point; wall goal -> empty; enclosed goal -> empty; never cuts a wall corner diagonally; a 48x48 box won't path through a 1-tile gap but a 24x30 box will
+- PathFollower: reaches the goal; empty path does nothing
+- River: player moves half the distance on a river tile vs ground in the same dt
+- Attack: second shot within 1.0 s fails; no shot while hidden; no shot when target is farther than 600 px; no shot with a wall between player and target
+- Damage: HP goes down by the damage, never below 0; enemy at 0 HP is removed; contact while hidden doesn't count
+- Levels: player death checked before level clear; killing the last enemy on level 3 -> VICTORY; R after DEFEAT reloads the same level with full HP
+- Boosts: Heal +10 HP and never above 100; max 3 held, a 4th stays on the ground; ground boost disappears after 5 s; Ghost x1.3 speed and Rage x1.2 arrow damage for 5 s; using Ghost again resets the timer instead of stacking; Dash stops at a wall and never ends inside one; Flash lands on a valid spot over a wall, never inside a wall or outside the map; Flash with no valid spot keeps the boost
+
+Rules:
+- JUnit 5 style like the existing tests. one behavior per test, clear names
+- if something can't be tested without a tiny change (e.g. a getter, or setting the player's position), you may add it, but list every change you made to non-test code
+- indexed for loops only, no for-each. no javadoc on tests unless needed
+- run ./build.sh until it compiles, then report: number of tests, which pass, which fail and why
+
+When done: dated entry in qwen.md and a summary.
+
+The model broke down twice i have to break down the task into sub group.
+1. Test (no Swing, no GamePanel):
+- GameMap: fromText loads MAP_01/02/03 as 44x24; uneven rows throw; unknown char throws; getTileAtPixel returns null outside the map
+- Collision: open ground false, touching a wall by 1 px true, off the map edge
+- River: player moves half the distance on a river tile vs ground in the same dt
+2. Pathfinder: goes around a wall; same tile -> one point; wall goal -> empty; enclosed goal -> empty; never cuts a wall corner diagonally; a 48x48 box won't path through a 1-tile gap but a 24x30 box will
+- PathFollower: reaches the goal; empty path does nothing
+3. Attack: second shot within 1.0 s fails; no shot while hidden; no shot when target is farther than 600 px; no shot with a wall between player and target
+- Damage: HP goes down by the damage, never below 0; enemy at 0 HP is removed; contact while hidden doesn't count
+- Levels: player death checked before level clear; killing the last enemy on level 3 -> VICTORY; R after DEFEAT reloads the same level with full HP
+4. Boosts: Heal +10 HP and never above 100; max 3 held, a 4th stays on the ground; ground boost disappears after 5 s; Ghost x1.3 speed and Rage x1.2 arrow damage for 5 s; using Ghost again resets the timer instead of stacking; Dash stops at a wall and never ends inside one; Flash lands on a valid spot over a wall, never inside a wall or outside the map; Flash with no valid spot keeps the boost
+
+
+
+Attack tests: Qwen failed 4 times to write them, so Claude wrote 12 attack tests in JUnitTest.java (range 600 px, 1 s cooldown, cursor pickup 48 px, wall line of sight, no shot while hidden, while moving with WASD, or on the title screen). Expected values come from my decision log, not from the code. All 44 tests pass.
+
+Boost tests: Qwen kept failing, so Claude wrote 23 boost tests in JUnitTest.java (pickup, max 3 held, 5 s ground expiry, empty slot, Heal +10 capped at 100, Ghost x1.3 and 5 s timer reset, Rage x1.2 damage, Dash 192 px and stopping at walls, Flash max 128 px, over thin walls, never inside a wall or off the map, keeps the boost when no spot is valid, nothing after defeat). Expected values from my decision log. All 67 tests pass.
+
+Task: Add tutorial button in home screen.
+ 
+Behavior: Clicking Tutorial opens a modal dialog with the text below (scrollable if needed) and a Close button. After closing, the start screen should work as before, and when the game starts, keyboard controls (WASD/space) must still work (give the game panel focus back).
+
+Tutorial text (display exactly as written):
+
+- Welcome to Kiting Trainer, this game aim to help you practise your kiting mechanics
+- Control: WASD and space for shooting / Mouse with A for shooting. Keep in mind you cant shoot when moving.
+- Aiming: hover your cursor over an enemy and click the shoot key(space/A) to shoot.
+- Map Terrain: Water slow you down by half, Wall block movement, Bush hide you from the enemy but you cant shoot when you are hidden. 
+- Power-Ups: Every 5secs a powerup will spawn, collect them fast as they despawn after 5secs, you can hold up to 3 at a times. (Flash: Instant teleport short range but can go through wall, Dash: medium distance moved but can't go through wall, Ghost: 5s 30% Speed Boost, Heal: Restore 10% of health, Rage: 5s 20% Damage boost) Use them wisely. 
+
+Done when: The button appears, the dialog opens and closes, and the game plays normally afterward.
