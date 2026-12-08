@@ -565,3 +565,17 @@ The model broke down twice i have to break down the task into sub group.
 Attack tests: Qwen failed 4 times to write them, so Claude wrote 12 attack tests in JUnitTest.java (range 600 px, 1 s cooldown, cursor pickup 48 px, wall line of sight, no shot while hidden, while moving with WASD, or on the title screen). Expected values come from my decision log, not from the code. All 44 tests pass.
 
 Boost tests: Qwen kept failing, so Claude wrote 23 boost tests in JUnitTest.java (pickup, max 3 held, 5 s ground expiry, empty slot, Heal +10 capped at 100, Ghost x1.3 and 5 s timer reset, Rage x1.2 damage, Dash 192 px and stopping at walls, Flash max 128 px, over thin walls, never inside a wall or off the map, keeps the boost when no spot is valid, nothing after defeat). Expected values from my decision log. All 67 tests pass.
+
+Task: Add tutorial button in home screen.
+ 
+Behavior: Clicking Tutorial opens a modal dialog with the text below (scrollable if needed) and a Close button. After closing, the start screen should work as before, and when the game starts, keyboard controls (WASD/space) must still work (give the game panel focus back).
+
+Tutorial text (display exactly as written):
+
+- Welcome to Kiting Trainer, this game aim to help you practise your kiting mechanics
+- Control: WASD and space for shooting / Mouse with A for shooting. Keep in mind you cant shoot when moving.
+- Aiming: hover your cursor over an enemy and click the shoot key(space/A) to shoot.
+- Map Terrain: Water slow you down by half, Wall block movement, Bush hide you from the enemy but you cant shoot when you are hidden. 
+- Power-Ups: Every 5secs a powerup will spawn, collect them fast as they despawn after 5secs, you can hold up to 3 at a times. (Flash: Instant teleport short range but can go through wall, Dash: medium distance moved but can't go through wall, Ghost: 5s 30% Speed Boost, Heal: Restore 10% of health, Rage: 5s 20% Damage boost) Use them wisely. 
+
+Done when: The button appears, the dialog opens and closes, and the game plays normally afterward.

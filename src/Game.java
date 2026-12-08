@@ -357,6 +357,19 @@ public class Game {
         }
     }
 
+    // N key (testing/grading shortcut): while PLAYING, skip to the next level the
+    // same way clearing it does (loadLevel(levelIndex + 1)); on the last level it
+    // goes straight to VICTORY. Ignored in every other state.
+    public void onNPressed() {
+        if (state == GameState.PLAYING) {
+            if (levelIndex >= LEVELS.length - 1) {
+                state = GameState.VICTORY;
+            } else {
+                loadLevel(levelIndex + 1);
+            }
+        }
+    }
+
     /**
      * Returns the live enemies, for the panel to render and for tests to inspect.
      *

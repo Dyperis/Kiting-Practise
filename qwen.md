@@ -9,6 +9,50 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-08 — Tutorial button on the home screen
+
+Added a **Tutorial** button to the bottom control bar (which is always visible,
+including on the TITLE home screen). Clicking it opens a modal, scrollable dialog
+showing the how-to-play text verbatim with a single **Close** button. After the
+dialog closes, keyboard focus is returned to the game panel so WASD/Space controls
+keep working when the game starts. No game rules, sprites, or input handling
+changed.
+
+- [`src/GamePanel.java`](src/GamePanel.java): new `tutorialButton` field;
+  `buildModeSelector` adds the Tutorial button to the bottom bar; new
+  `showTutorial()` builds a non-editable word-wrapping `JTextArea` (the five
+  tutorial bullets joined by blank lines) inside a `JScrollPane`, shows it via
+  `JOptionPane.showOptionDialog` (Close option), then calls
+  `requestFocusInWindow()`. The button's action does not alter the control mode.
+- [`CODEMAP.md`](CODEMAP.md): updated the `GamePanel.java` row (Tutorial button +
+  `showTutorial`).
+
+`./build.sh`: compile OK, 67/67 JUnit tests still pass. (JUnit only covers
+Hitbox/Pathfinder/etc., so the new Swing UI was verified by build + manual
+behavior expectations, not tests.)
+
+## 2026-12-08 — N skip-level key for testing/grading
+
+Added a testing/grading shortcut: pressing **N while PLAYING** skips to the next
+level the same way a normal clear does, and on the last level goes straight to
+VICTORY. N is a no-op in TITLE, LEVEL_CLEARED, DEFEAT and VICTORY. No gameplay,
+boost, enemy-AI, Pathfinder or PathFollower behavior changed, and no test files
+touched.
+
+- [`src/Game.java`](src/Game.java): new `onNPressed()` mirroring the existing
+  `onEnterPressed`/`onRPressed` flow handlers. In `PLAYING`, if
+  `levelIndex >= LEVELS.length - 1` it sets `state = VICTORY`; otherwise it calls
+  `loadLevel(levelIndex + 1)` (identical to the auto-advance path in `update`).
+  Returns immediately in every other state.
+- [`src/GamePanel.java`](src/GamePanel.java): `keyPressed` now forwards
+  `VK_N` to `game.onNPressed()` (next to the existing ENTER/R wiring), and
+  `drawTitle` adds a fifth hint line `"N: skip level (testing)"` (size 20f) under
+  the existing control hints.
+- [`CODEMAP.md`](CODEMAP.md): updated the `Game.java` row (new `onNPressed`
+  method + behavior) and the `GamePanel.java` row (title hint + N forwarding).
+
+`./build.sh`: compile OK, 67/67 JUnit tests still pass.
+
 ## 2026-12-08 — JUnit tests for Pathfinder and PathFollower
 
 Added 9 tests to [`src/JUnitTest.java`](src/JUnitTest.java) (23 → 32, all

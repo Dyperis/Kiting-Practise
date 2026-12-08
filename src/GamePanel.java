@@ -85,6 +85,9 @@ class GamePanel extends JPanel {
     // Bottom control-mode toggle (WASD vs MOUSE)
     private JButton wasdButton;
     private JButton mouseButton;
+    // Opens the tutorial dialog; lives in the same bottom bar so it is
+    // reachable from the home (TITLE) screen as well as during play.
+    private JButton tutorialButton;
     // The SOUTH bar itself, kept so the view can subtract its height and
     // avoid hiding the map behind it.
     private JComponent bottomBar;
@@ -229,6 +232,10 @@ class GamePanel extends JPanel {
                 if (e.getKeyCode() == KeyEvent.VK_R) {
                     game.onRPressed();
                 }
+                // N: skip to the next level while PLAYING (testing/grading shortcut).
+                if (e.getKeyCode() == KeyEvent.VK_N) {
+                    game.onNPressed();
+                }
                 // Attack: A in MOUSE mode (movement is the mouse there), Space
                 // in WASD mode (where A is the left-movement key).
                 if (e.getKeyCode() == attackKey()) {
@@ -299,7 +306,62 @@ class GamePanel extends JPanel {
 
         bar.add(wasdButton);
         bar.add(mouseButton);
+
+        // Tutorial button: opens a scrollable modal with the how-to-play text.
+        // It sits in the always-visible bottom bar so it is reachable from the
+        // home (TITLE) screen too. Clicking it does not change the control mode.
+        tutorialButton = new JButton("Tutorial");
+        tutorialButton.setFocusPainted(false);
+        tutorialButton.addActionListener(e -> showTutorial());
+        bar.add(tutorialButton);
         return bar;
+    }
+
+    /*
+     * Shows the tutorial as a modal, scrollable dialog with a single Close
+     * button. The text is presented verbatim inside a non-editable, word-wrapping
+     * JTextArea placed in a JScrollPane (so it scrolls when the window is small).
+     * After the dialog is dismissed, keyboard focus is handed back to this panel
+     * so WASD/Space controls keep working when the game starts.
+     */
+    private void showTutorial() {
+        final String[] bullets = {
+            "- Welcome to Kiting Trainer, this game aim to help you practise your kiting mechanics",
+            "- Control: WASD and space for shooting / Mouse with A for shooting. Keep in mind you cant shoot when moving.",
+            "- Aiming: hover your cursor over an enemy and click the shoot key(space/A) to shoot.",
+            "- Map Terrain: Water slow you down by half, Wall block movement, Bush hide you from the enemy but you cant shoot when you are hidden. ",
+            "- Power-Ups: Every 5secs a powerup will spawn, collect them fast as they despawn after 5secs, you can hold up to 3 at a times. (Flash: Instant teleport short range but can go through wall, Dash: medium distance moved but can't go through wall, Ghost: 5s 30% Speed Boost, Heal: Restore 10% of health, Rage: 5s 20% Damage boost) Use them wisely. "
+        };
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < bullets.length; i++) {
+            sb.append(bullets[i]);
+            if (i < bullets.length - 1) {
+                sb.append("\n\n");
+            }
+        }
+        JTextArea text = new JTextArea(sb.toString());
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setFont(getFont().deriveFont(14f));
+        text.setMargin(new Insets(8, 8, 8, 8));
+        text.setCaretPosition(0);
+
+        JScrollPane scroll = new JScrollPane(text);
+        scroll.setPreferredSize(new Dimension(520, 320));
+
+        JOptionPane.showOptionDialog(
+                this,
+                scroll,
+                "Tutorial",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.PLAIN_MESSAGE,
+                null,
+                new Object[] { "Close" },
+                "Close");
+
+        // Give focus back to the panel so keyboard controls work after closing.
+        requestFocusInWindow();
     }
 
     // Marks the active mode button with a bold font (the other stays plain).
@@ -722,9 +784,10 @@ class GamePanel extends JPanel {
             "Kiting Trainer",
             "Press Enter to start",
             "WASD or mouse to move",
-            "A / Space to attack"
+            "A / Space to attack",
+            "N: skip level (testing)"
         };
-        float[] sizes = { 48f, 26f, 20f, 20f };
+        float[] sizes = { 48f, 26f, 20f, 20f, 20f };
         int y = midY - 90;
         for (int i = 0; i < lines.length; i++) {
             g2.setFont(getFont().deriveFont(Font.BOLD, sizes[i]));
