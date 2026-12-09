@@ -17,7 +17,10 @@ import java.util.ArrayList;
  * A class that extends JPanel
  * Constructor sets background color, initializes the sprite array, wires WASD
  * input to the Game, offers a WASD/MOUSE control-mode toggle at the bottom,
- * and starts a continuous animation/game timer.
+ * and starts a continuous animation/game timer. The title screen carries the
+ * game's goal, controls and a Graphics2D-drawn "How to play (H)" page, and
+ * Esc opens a Graphics2D pause popup (Resume / Restart level / Restart game /
+ * Quit) that reacts to both its key bindings and mouse clicks.
  *
  * @author Dang Phan
  * @version December 8, 2026
@@ -82,15 +85,34 @@ class GamePanel extends JPanel {
     private int mouseScreenX;
     private int mouseScreenY;
 
-    // Bottom control-mode toggle (WASD vs MOUSE)
+    // Bottom control-mode toggle (WASD vs MOUSE). This bar is ONLY for
+    // switching the control scheme; all menu-like UI (title buttons, the
+    // pause popup) is drawn with Graphics2D instead.
     private JButton wasdButton;
     private JButton mouseButton;
-    // Opens the tutorial dialog; lives in the same bottom bar so it is
-    // reachable from the home (TITLE) screen as well as during play.
-    private JButton tutorialButton;
     // The SOUTH bar itself, kept so the view can subtract its height and
     // avoid hiding the map behind it.
     private JComponent bottomBar;
+
+    // True while the TITLE screen shows its How to play page. This is a
+    // panel-local sub-view of GameState.TITLE (not a Game state): it is
+    // opened by the drawn "How to play (H)" button or the H key and closed
+    // by Esc / H, returning to the title. No simulation runs while TITLE.
+    private boolean howToPlayOpen = false;
+    // Screen rectangle of the title's "How to play (H)" button, recorded by
+    // drawTitle on every paint so the mouse handler can hit-test clicks.
+    private final Rectangle howToButtonRect = new Rectangle();
+
+    // The pause popup's option labels; index also fixes each option's action
+    // (see choosePauseOption). The popup is drawn with Graphics2D while
+    // GameState.PAUSED and works by key (Esc/L/G/Q) and by click.
+    private static final String[] PAUSE_OPTIONS = {
+        "Resume (Esc)", "Restart level (L)", "Restart game (G)", "Quit (Q)"
+    };
+    // Screen rectangles of the options from the last painted pause menu,
+    // recorded by drawPauseMenu so the mouse handler can hit-test clicks.
+    private final Rectangle[] pauseOptionRects =
+            new Rectangle[PAUSE_OPTIONS.length];
 
     // Scale-to-fit transform recomputed every paint: the whole map is shrunk/
     // enlarged to fit the view (panel minus the bottom bar) and centered in it.
@@ -119,12 +141,33 @@ class GamePanel extends JPanel {
         setLayout(new BorderLayout());
 
         // Clicking the panel grabs keyboard focus so WASD keeps working even
-        // if focus is lost (e.g. after alt-tabbing back to the window). In
-        // MOUSE mode the same click also becomes a move target.
+        // if focus is lost (e.g. after alt-tabbing back to the window). The
+        // same click also drives the drawn UIs (title button, pause options)
+        // and, in MOUSE mode, becomes a move target.
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
                 requestFocusInWindow();
+                if (game.getState() == Game.GameState.TITLE) {
+                    // Title screen: the only clickable is the drawn
+                    // "How to play (H)" button (nothing while its page is up).
+                    if (!howToPlayOpen
+                            && howToButtonRect.contains(e.getPoint())) {
+                        howToPlayOpen = true;
+                    }
+                    return;
+                }
+                if (game.getState() == Game.GameState.PAUSED) {
+                    // Pause popup: hit-test each option box in screen coords.
+                    for (int i = 0; i < pauseOptionRects.length; i++) {
+                        Rectangle r = pauseOptionRects[i];
+                        if (r != null && r.contains(e.getPoint())) {
+                            choosePauseOption(i);
+                            return;
+                        }
+                    }
+                    return;
+                }
                 if (game.getMode() == Game.ControlMode.MOUSE) {
                     // The drawing is scaled and centered via scale/offset, so
                     // undo that transform to turn the screen click back into a
@@ -213,46 +256,83 @@ class GamePanel extends JPanel {
             bushImage = null;
         }
 
-        // Listen for WASD input (and Esc-to-quit) so the player can be controlled
+        // Listen for WASD input (plus Esc pause/quit and the menu keys) so the
+        // player can be controlled.
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ESCAPE) {
-                    System.exit(0);
+                int code = e.getKeyCode();
+                // The How to play page is a title sub-view: Esc (or H) closes
+                // it back to the title and nothing else is processed while open.
+                if (howToPlayOpen) {
+                    if (code == KeyEvent.VK_ESCAPE || code == KeyEvent.VK_H) {
+                        howToPlayOpen = false;
+                    }
+                    return;
                 }
-                if (e.getKeyCode() == KeyEvent.VK_F) {
+                // Esc: pause while PLAYING, resume while PAUSED; everywhere
+                // else (title, cleared banner, defeat, victory) it quits.
+                if (code == KeyEvent.VK_ESCAPE) {
+                    if (game.getState() == Game.GameState.PLAYING
+                            || game.getState() == Game.GameState.PAUSED) {
+                        game.togglePause();
+                    } else {
+                        System.exit(0);
+                    }
+                }
+                if (code == KeyEvent.VK_F) {
                     toggleMaximized();
                 }
-                // Level flow: Enter begins the run from the TITLE screen; R
-                // retries the current level after a defeat or restarts from level
-                // 1 after a victory. Game ignores these keys in every other state.
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
+                // H on the title screen opens the How to play page.
+                if (code == KeyEvent.VK_H
+                        && game.getState() == Game.GameState.TITLE) {
+                    howToPlayOpen = true;
+                }
+                // Level flow: Enter begins the run from the TITLE screen and
+                // also starts a new game from DEFEAT/VICTORY; R retries the
+                // current level after a defeat or restarts after a victory.
+                // Game ignores these keys in every other state.
+                if (code == KeyEvent.VK_ENTER) {
                     game.onEnterPressed();
                 }
-                if (e.getKeyCode() == KeyEvent.VK_R) {
+                if (code == KeyEvent.VK_R) {
                     game.onRPressed();
                 }
                 // N: skip to the next level while PLAYING (testing/grading shortcut).
-                if (e.getKeyCode() == KeyEvent.VK_N) {
+                if (code == KeyEvent.VK_N) {
                     game.onNPressed();
+                }
+                // Pause popup options by key (Game gates restarts to PAUSED):
+                // L restarts the current level, G restarts the whole run.
+                if (code == KeyEvent.VK_L) {
+                    game.restartLevel();
+                }
+                if (code == KeyEvent.VK_G) {
+                    game.restartGame();
+                }
+                // Q quits, but only from the pause popup so it never clashes
+                // with gameplay keys.
+                if (code == KeyEvent.VK_Q
+                        && game.getState() == Game.GameState.PAUSED) {
+                    System.exit(0);
                 }
                 // Attack: A in MOUSE mode (movement is the mouse there), Space
                 // in WASD mode (where A is the left-movement key).
-                if (e.getKeyCode() == attackKey()) {
+                if (code == attackKey()) {
                     attackNow();
                 }
                 // Boost use: 1/2/3 trigger the boost held in that slot (Game
                 // ignores empty slots and non-PLAYING states).
-                if (e.getKeyCode() == KeyEvent.VK_1) {
+                if (code == KeyEvent.VK_1) {
                     useBoostNow(0);
                 }
-                if (e.getKeyCode() == KeyEvent.VK_2) {
+                if (code == KeyEvent.VK_2) {
                     useBoostNow(1);
                 }
-                if (e.getKeyCode() == KeyEvent.VK_3) {
+                if (code == KeyEvent.VK_3) {
                     useBoostNow(2);
                 }
-                handleKey(e.getKeyCode(), true);
+                handleKey(code, true);
             }
 
             @Override
@@ -281,7 +361,9 @@ class GamePanel extends JPanel {
      * A row of two buttons that asks the player which control scheme they
      * want: WASD (keyboard) or MOUSE (click-to-move). Selecting one updates
      * the Game's mode and the visual feedback, then returns keyboard focus
-     * to the panel so WASD keeps working after a mouse click.
+     * to the panel so WASD keeps working after a mouse click. The bar holds
+     * ONLY these mode buttons; the how-to-play entry point lives on the
+     * title screen as a Graphics2D-drawn button instead.
      */
     private JPanel buildModeSelector() {
         JPanel bar = new JPanel(new FlowLayout(FlowLayout.CENTER, 12, 6));
@@ -306,62 +388,32 @@ class GamePanel extends JPanel {
 
         bar.add(wasdButton);
         bar.add(mouseButton);
-
-        // Tutorial button: opens a scrollable modal with the how-to-play text.
-        // It sits in the always-visible bottom bar so it is reachable from the
-        // home (TITLE) screen too. Clicking it does not change the control mode.
-        tutorialButton = new JButton("Tutorial");
-        tutorialButton.setFocusPainted(false);
-        tutorialButton.addActionListener(e -> showTutorial());
-        bar.add(tutorialButton);
         return bar;
     }
 
     /*
-     * Shows the tutorial as a modal, scrollable dialog with a single Close
-     * button. The text is presented verbatim inside a non-editable, word-wrapping
-     * JTextArea placed in a JScrollPane (so it scrolls when the window is small).
-     * After the dialog is dismissed, keyboard focus is handed back to this panel
-     * so WASD/Space controls keep working when the game starts.
+     * Runs the action for pause-menu option {@code index}: 0 resumes, 1
+     * restarts the current level, 2 restarts the whole run from stage 1,
+     * 3 quits. Reached from the popup's key bindings (Esc/L/G/Q) and from
+     * clicking its option boxes.
      */
-    private void showTutorial() {
-        final String[] bullets = {
-            "- Welcome to Kiting Trainer, this game aim to help you practise your kiting mechanics",
-            "- Control: WASD and space for shooting / Mouse with A for shooting. Keep in mind you cant shoot when moving.",
-            "- Aiming: hover your cursor over an enemy and click the shoot key(space/A) to shoot.",
-            "- Map Terrain: Water slow you down by half, Wall block movement, Bush hide you from the enemy but you cant shoot when you are hidden. ",
-            "- Power-Ups: Every 5secs a powerup will spawn, collect them fast as they despawn after 5secs, you can hold up to 3 at a times. (Flash: Instant teleport short range but can go through wall, Dash: medium distance moved but can't go through wall, Ghost: 5s 30% Speed Boost, Heal: Restore 10% of health, Rage: 5s 20% Damage boost) Use them wisely. "
-        };
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < bullets.length; i++) {
-            sb.append(bullets[i]);
-            if (i < bullets.length - 1) {
-                sb.append("\n\n");
-            }
+    private void choosePauseOption(int index) {
+        switch (index) {
+            case 0:
+                game.togglePause();
+                break;
+            case 1:
+                game.restartLevel();
+                break;
+            case 2:
+                game.restartGame();
+                break;
+            case 3:
+                System.exit(0);
+                break;
+            default:
+                break;
         }
-        JTextArea text = new JTextArea(sb.toString());
-        text.setEditable(false);
-        text.setLineWrap(true);
-        text.setWrapStyleWord(true);
-        text.setFont(getFont().deriveFont(14f));
-        text.setMargin(new Insets(8, 8, 8, 8));
-        text.setCaretPosition(0);
-
-        JScrollPane scroll = new JScrollPane(text);
-        scroll.setPreferredSize(new Dimension(520, 320));
-
-        JOptionPane.showOptionDialog(
-                this,
-                scroll,
-                "Tutorial",
-                JOptionPane.DEFAULT_OPTION,
-                JOptionPane.PLAIN_MESSAGE,
-                null,
-                new Object[] { "Close" },
-                "Close");
-
-        // Give focus back to the panel so keyboard controls work after closing.
-        requestFocusInWindow();
     }
 
     // Marks the active mode button with a bold font (the other stays plain).
@@ -622,8 +674,13 @@ class GamePanel extends JPanel {
 
         // Home screen: while TITLE, draw only the menu (in screen space) over the
         // black background and skip the world transform, sprites, HUD and banner.
+        // The How to play page is a sub-view of the title, drawn the same way.
         if (game.getState() == Game.GameState.TITLE) {
-            drawTitle(g2);
+            if (howToPlayOpen) {
+                drawHowToPlay(g2);
+            } else {
+                drawTitle(g2);
+            }
             return;
         }
 
@@ -688,7 +745,7 @@ class GamePanel extends JPanel {
             drawMouseGuide(g2);
         }
         // Debug: outline the player's collision box on top of everything.
-        drawDebugHitbox(g2);
+        // drawDebugHitbox(g2);
 
         // Restore the prior transform (and interpolation hint) so Swing's own
         // components paint normally in screen coordinates.
@@ -701,24 +758,47 @@ class GamePanel extends JPanel {
         drawPlayerHealthHud(g2);
         // Held-boost slot HUD (keys 1/2/3) in screen space, below the HP bar.
         drawBoostHud(g2);
-        // Centered level-flow banner (start / cleared / defeat / victory), also in
+        // "Stage N / 3" counter, top-center in screen space, next to the HP bar,
+        // shown while PLAYING and while PAUSED (the popup draws over it).
+        if (game.getState() == Game.GameState.PLAYING
+                || game.getState() == Game.GameState.PAUSED) {
+            drawStageCounter(g2);
+        }
+        // Centered level-flow banner (cleared / defeat / victory), also in
         // screen space, painted outside the scaled world transform.
         drawStateOverlay(g2);
+        // Pause popup (drawn with Graphics2D, not a Swing dialog) on top of
+        // the frozen world; only visible while PAUSED.
+        if (game.getState() == Game.GameState.PAUSED) {
+            drawPauseMenu(g2);
+        }
     }
 
     /*
-     * Returns the banner text for the current level-flow state, or null while
-     * PLAYING (no overlay). Kept in one place so drawStateOverlay stays simple.
+     * Returns the banner lines for the current level-flow state, or null when
+     * no banner is drawn (PLAYING, and PAUSED which has its own popup). Kept in
+     * one place so drawStateOverlay stays simple. DEFEAT and VICTORY explain
+     * the retry / new-game keys (R and Enter, both handled in Game).
      */
-    private String stateMessage() {
+    private String[] stateMessages() {
         switch (game.getState()) {
             case LEVEL_CLEARED:
-                return "Level " + game.getLevelNumber() + " cleared";
+                return new String[] {
+                    "Level " + game.getLevelNumber() + " cleared"
+                };
             case DEFEAT:
-                return "Defeat - press R to retry";
+                return new String[] {
+                    "You ran out of HP on stage " + game.getLevelNumber() + ".",
+                    "R: retry stage " + game.getLevelNumber()
+                            + "   Enter: new game from stage 1"
+                };
             case VICTORY:
-                return "Victory! - press R to play again";
+                return new String[] {
+                    "You cleared all " + Game.LEVELS.length + " stages!",
+                    "Enter or R: play again from stage 1"
+                };
             case PLAYING:
+            case PAUSED:
             default:
                 return null;
         }
@@ -728,11 +808,12 @@ class GamePanel extends JPanel {
      * Paints the centered level-flow banner, if any, in SCREEN space (drawn after
      * the world transform is restored). A translucent rounded box with bold white
      * text sits at the middle of the play area (above the bottom bar) so it stays
-     * a fixed size regardless of map scaling. Does nothing while PLAYING.
+     * a fixed size regardless of map scaling. Multi-line banners (defeat, victory)
+     * are stacked and each line is centered. Does nothing while PLAYING/PAUSED.
      */
     private void drawStateOverlay(Graphics2D g2) {
-        String message = stateMessage();
-        if (message == null) {
+        String[] messages = stateMessages();
+        if (messages == null) {
             return;
         }
         int barH = bottomBar != null ? bottomBar.getHeight() : 0;
@@ -745,8 +826,16 @@ class GamePanel extends JPanel {
 
         g2.setFont(getFont().deriveFont(Font.BOLD, 28f));
         FontMetrics fm = g2.getFontMetrics();
-        int tw = fm.stringWidth(message);
-        int th = fm.getHeight();
+        final int lineGap = 8;
+        int tw = 0;
+        for (int i = 0; i < messages.length; i++) {
+            int w = fm.stringWidth(messages[i]);
+            if (w > tw) {
+                tw = w;
+            }
+        }
+        int lineH = fm.getHeight() + lineGap;
+        int th = lineH * messages.length - lineGap;
         final int padX = 24;
         final int padY = 14;
         int boxX = cx - tw / 2 - padX;
@@ -758,7 +847,11 @@ class GamePanel extends JPanel {
         g2.fillRoundRect(boxX, boxY, boxW, boxH, 16, 16);
         g2.setColor(Color.WHITE);
         g2.drawRoundRect(boxX, boxY, boxW, boxH, 16, 16);
-        g2.drawString(message, cx - tw / 2, cy - th / 2 + fm.getAscent());
+        int textY = cy - th / 2 + fm.getAscent();
+        for (int i = 0; i < messages.length; i++) {
+            String line = messages[i];
+            g2.drawString(line, cx - fm.stringWidth(line) / 2, textY + i * lineH);
+        }
 
         if (AA != null) {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
@@ -766,42 +859,234 @@ class GamePanel extends JPanel {
     }
 
     // Paints the home screen while state is TITLE, entirely in SCREEN space (the
-    // world transform is never applied and nothing simulates). Shows the game name
-    // and "Press Enter to start" centered, with the control hints underneath.
+    // world transform is never applied and nothing simulates). Shows the game
+    // name, the goal, the control hints and "Press Enter to start", all centered
+    // and laid out as one block that is vertically centered in the play area,
+    // then the drawn "How to play (H)" button (rounded box + text, not a Swing
+    // JButton) under the Enter line with a gap. The button's rectangle is
+    // recorded in howToButtonRect so mousePressed can open the How to play page;
+    // the H key does the same.
     private void drawTitle(Graphics2D g2) {
         int barH = bottomBar != null ? bottomBar.getHeight() : 0;
         int cx = getWidth() / 2;
-        int midY = (getHeight() - barH) / 2;
 
         Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
                 RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setColor(Color.WHITE);
 
-        // Each line is centered on the same x but has its own size/font, so it is
-        // measured and offset individually. Indexed loop only.
+        // Each line is centered on the same x but has its own size/font. The
+        // two last control hints share one line (spaced apart) so they stay
+        // readable without overlap. Indexed loops only.
         String[] lines = {
             "Kiting Trainer",
-            "Press Enter to start",
-            "WASD or mouse to move",
-            "A / Space to attack",
-            "N: skip level (testing)"
+            "There are 3 stages, kill all enemies on each stages to pass",
+            "WASD to move, or MOUSE mode: click to walk",
+            "Aim with the mouse cursor on an enemy, A (MOUSE mode) / Space (WASD) to shoot",
+            "1 / 2 / 3: use a power boost (walk over one to pick it up)",
+            "N: skip to the next stage      Esc: pause",
+            "Press Enter to start"
         };
-        float[] sizes = { 48f, 26f, 20f, 20f, 20f };
-        int y = midY - 90;
+        float[] sizes = { 48f, 20f, 18f, 18f, 18f, 18f, 26f };
+        final int gap = 9;
+        final int btnH = 44;
+        final int btnGap = 28;
+
+        // Pass 1: measure every line so the whole block (text + button) can be
+        // vertically centered and nothing overlaps at any window size.
+        Font[] fonts = new Font[lines.length];
+        FontMetrics[] fms = new FontMetrics[lines.length];
+        int total = 0;
         for (int i = 0; i < lines.length; i++) {
-            g2.setFont(getFont().deriveFont(Font.BOLD, sizes[i]));
-            FontMetrics fm = g2.getFontMetrics();
+            fonts[i] = getFont().deriveFont(Font.BOLD, sizes[i]);
+            g2.setFont(fonts[i]);
+            fms[i] = g2.getFontMetrics();
+            int lineGap = (i == 0) ? gap + 14 : gap;
+            total += fms[i].getHeight() + lineGap;
+        }
+        total += btnGap + btnH + btnGap;
+
+        // Pass 2: draw from the centered top downward.
+        int y = ((getHeight() - barH) - total) / 2;
+        for (int i = 0; i < lines.length; i++) {
+            g2.setFont(fonts[i]);
             String line = lines[i];
-            int tw = fm.stringWidth(line);
-            g2.drawString(line, cx - tw / 2, y + fm.getAscent());
-            // Extra gap after the title; tighter spacing between the hint lines.
-            y += fm.getHeight() + (i == 0 ? 22 : 6);
+            g2.drawString(line, cx - fms[i].stringWidth(line) / 2,
+                    y + fms[i].getAscent());
+            int lineGap = (i == 0) ? gap + 14 : gap;
+            y += fms[i].getHeight() + lineGap;
+        }
+
+        // The How to play button, spaced clear of the text above and below.
+        y += btnGap;
+        g2.setFont(getFont().deriveFont(Font.BOLD, 19f));
+        FontMetrics bfm = g2.getFontMetrics();
+        String btnText = "How to play (H)";
+        int btnW = bfm.stringWidth(btnText) + 48;
+        howToButtonRect.setBounds(cx - btnW / 2, y, btnW, btnH);
+        g2.setColor(new Color(35, 90, 45));
+        g2.fillRoundRect(howToButtonRect.x, howToButtonRect.y,
+                howToButtonRect.width, howToButtonRect.height, 14, 14);
+        g2.setColor(Color.WHITE);
+        g2.drawRoundRect(howToButtonRect.x, howToButtonRect.y,
+                howToButtonRect.width, howToButtonRect.height, 14, 14);
+        g2.drawString(btnText, cx - bfm.stringWidth(btnText) / 2,
+                y + (btnH + bfm.getAscent()) / 2 - 2);
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
+        }
+    }
+
+    /*
+     * Paints the How to play page, a sub-view of the title opened by the drawn
+     * "How to play (H)" button or the H key. Screen-space text centered as one
+     * block; Esc or H returns to the title (handled in the key listener). It
+     * spells out every rule, including Esc = pause and N = skip stage. Indexed
+     * loops only.
+     */
+    private void drawHowToPlay(Graphics2D g2) {
+        int barH = bottomBar != null ? bottomBar.getHeight() : 0;
+        int cx = getWidth() / 2;
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+        g2.setColor(Color.WHITE);
+
+        String[] lines = {
+            "How to play",
+            "",
+            "Welcome to Kiting Trainer - a game that helps you practise your kiting mechanics.",
+            "There are 3 stages, kill all enemies on each stages to pass.",
+            "",
+            "WASD to move, or MOUSE mode: click to walk.",
+            "Aim with the mouse cursor on an enemy; A (MOUSE mode) / Space (WASD) shoots.",
+            "You can't shoot while moving.",
+            "1 / 2 / 3: use a power boost (walk over one to pick it up).",
+            "",
+            "Water halves your speed, walls block movement, bushes hide you (no shooting while hidden).",
+            "Power-ups spawn every 5s and despawn after 5s; you can hold up to 3 at a time.",
+            "Flash: instant short teleport that can cross walls. Dash: 192 px dash, blocked by walls.",
+            "Ghost: 5s +30% speed. Heal: restores 10% HP. Rage: 5s +20% arrow damage.",
+            "",
+            "Esc: pause (resume / restart / quit). N: skip to the next stage.",
+            "",
+            "Press Esc or H to go back to the title."
+        };
+        final int gap = 6;
+        Font[] fonts = new Font[lines.length];
+        FontMetrics[] fms = new FontMetrics[lines.length];
+        int total = 0;
+        for (int i = 0; i < lines.length; i++) {
+            fonts[i] = getFont().deriveFont(Font.BOLD, (i == 0) ? 34f : 17f);
+            g2.setFont(fonts[i]);
+            fms[i] = g2.getFontMetrics();
+            total += fms[i].getHeight() + gap;
+        }
+        int y = ((getHeight() - barH) - total) / 2;
+        for (int i = 0; i < lines.length; i++) {
+            g2.setFont(fonts[i]);
+            String line = lines[i];
+            if (!line.isEmpty()) {
+                g2.drawString(line, cx - fms[i].stringWidth(line) / 2,
+                        y + fms[i].getAscent());
+            }
+            y += fms[i].getHeight() + gap;
         }
 
         if (AA != null) {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
         }
+    }
+
+    /*
+     * Paints the pause popup while Game.GameState.PAUSED, in SCREEN space: a
+     * rounded box in the middle of the play area titled "Paused" with the four
+     * options (PAUSE_OPTIONS) stacked as clickable rows. Each row's rectangle
+     * is recorded in pauseOptionRects so mousePressed can hit-test clicks; the
+     * same actions are bound to Esc (resume), L (restart level), G (restart
+     * game) and Q (quit) in the key listener. A drawn popup, not a Swing
+     * dialog, so the frozen world stays visible behind it.
+     */
+    private void drawPauseMenu(Graphics2D g2) {
+        int barH = bottomBar != null ? bottomBar.getHeight() : 0;
+        int cx = getWidth() / 2;
+        int cy = (getHeight() - barH) / 2;
+
+        Object AA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_ON);
+
+        g2.setFont(getFont().deriveFont(Font.BOLD, 24f));
+        FontMetrics fm = g2.getFontMetrics();
+        final int pad = 22;
+        final int rowH = 40;
+        final int rowGap = 10;
+        final int rowPadX = 16;
+        String title = "Paused";
+        int titleW = fm.stringWidth(title);
+        int optW = 0;
+        for (int i = 0; i < PAUSE_OPTIONS.length; i++) {
+            int w = fm.stringWidth(PAUSE_OPTIONS[i]);
+            if (w > optW) {
+                optW = w;
+            }
+        }
+        int boxW = Math.max(titleW, optW) + rowPadX * 2 + pad * 2;
+        int boxH = fm.getHeight() + 14
+                + PAUSE_OPTIONS.length * rowH
+                + (PAUSE_OPTIONS.length - 1) * rowGap + pad * 2;
+        int boxX = cx - boxW / 2;
+        int boxY = cy - boxH / 2;
+
+        g2.setColor(new Color(0, 0, 0, 215));
+        g2.fillRoundRect(boxX, boxY, boxW, boxH, 18, 18);
+        g2.setColor(Color.WHITE);
+        g2.drawRoundRect(boxX, boxY, boxW, boxH, 18, 18);
+        g2.drawString(title, cx - titleW / 2, boxY + pad + fm.getAscent());
+
+        int rowY = boxY + pad + fm.getHeight() + 14;
+        for (int i = 0; i < PAUSE_OPTIONS.length; i++) {
+            Rectangle r = pauseOptionRects[i];
+            if (r == null) {
+                r = new Rectangle();
+                pauseOptionRects[i] = r;
+            }
+            r.setBounds(cx - (optW + rowPadX * 2) / 2, rowY,
+                    optW + rowPadX * 2, rowH);
+            g2.setColor(new Color(45, 45, 55, 235));
+            g2.fillRoundRect(r.x, r.y, r.width, r.height, 10, 10);
+            g2.setColor(Color.WHITE);
+            g2.drawRoundRect(r.x, r.y, r.width, r.height, 10, 10);
+            String label = PAUSE_OPTIONS[i];
+            g2.drawString(label, cx - fm.stringWidth(label) / 2,
+                    r.y + (rowH + fm.getAscent()) / 2 - 2);
+            rowY += rowH + rowGap;
+        }
+
+        if (AA != null) {
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, AA);
+        }
+    }
+
+    /*
+     * Paints "Stage N / 3" centered at the top of the panel in SCREEN space,
+     * next to the HP bar HUD, while PLAYING and PAUSED. A small dark backing
+     * box keeps it readable over any terrain.
+     */
+    private void drawStageCounter(Graphics2D g2) {
+        String label = "Stage " + game.getLevelNumber() + " / "
+                + Game.LEVELS.length;
+        g2.setFont(g2.getFont().deriveFont(Font.BOLD, 16f));
+        FontMetrics fm = g2.getFontMetrics();
+        int tw = fm.stringWidth(label);
+        int x = (getWidth() - tw) / 2;
+        int y = 12;
+        g2.setColor(new Color(0, 0, 0, 160));
+        g2.fillRect(x - 10, y, tw + 20, fm.getHeight() + 6);
+        g2.setColor(Color.WHITE);
+        g2.drawString(label, x, y + 3 + fm.getAscent());
     }
 
     /*

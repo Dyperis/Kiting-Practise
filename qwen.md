@@ -9,6 +9,51 @@ Workspace: `/Users/dangminh/Kiting-Practise`
 
 ---
 
+## 2026-12-08 — Final polish: pause menu, title screen, restart flow, stage counter
+
+Polish pass over the menus and flow, with **no gameplay numbers, boosts, enemy AI,
+Pathfinder/PathFollower or test changes**.
+
+- [`src/Game.java`](src/Game.java): new `GameState.PAUSED` (freezes the whole
+  simulation, since `update` only advances in PLAYING); new `togglePause()`
+  (Esc flips PLAYING/PAUSED), `restartLevel()` (= `loadLevel(levelIndex)`, only
+  while PAUSED) and `restartGame()` (= `loadLevel(0)`, only while PAUSED);
+  `onEnterPressed` now also starts a new run (loadLevel(0), which resets HP,
+  stage, enemies, arrows, ice balls, ground/held boosts, Ghost/Rage/Dash timers
+  and the attack cooldown) from DEFEAT and VICTORY.
+- [`src/GamePanel.java`](src/GamePanel.java):
+  - Title screen redrawn with measured two-pass layout (no overlap at any size):
+    game name, goal line, full control list, "Press Enter to start", plus a
+    Graphics2D-drawn rounded **"How to play (H)"** button centered under the
+    Enter line (click or H opens an in-panel How-to-play page, closed by
+    Esc/H; not a Swing JButton, not shown in PLAYING/PAUSED/DEFEAT/VICTORY).
+  - Esc while PLAYING opens a Graphics2D **pause popup** (not a JOptionPane):
+    Resume (Esc) / Restart level (L) / Restart game (G) / Quit (Q); every option
+    works by its key and by clicking it (screen-coord hit test in
+    `mousePressed`). Esc on TITLE still quits; Esc on the How-to page returns
+    to the title.
+  - DEFEAT banner now reads "You ran out of HP on stage N. / R: retry stage N,
+    Enter: new game from stage 1"; VICTORY reads "You cleared all 3 stages! /
+    Enter or R: play again from stage 1" (banner box supports multiple lines).
+  - New `Stage N / 3` label drawn top-center (screen space) during PLAYING and
+    PAUSED, next to the HP bar.
+  - The bottom bar now holds ONLY the WASD/MOUSE mode toggle: the Swing
+    **Tutorial button and `showTutorial()` dialog were removed**.
+- [`CODEMAP.md`](CODEMAP.md): Game row (PAUSED state, pause/restart methods,
+  Enter on defeat/victory) and GamePanel row (title content, drawn how-to page,
+  pause popup, stage counter, bar reduced to mode buttons only) updated.
+
+Key bindings after this change: Enter (start / new game from DEFEAT & VICTORY),
+R (retry stage on DEFEAT / replay from stage 1 on VICTORY), Esc (pause /
+resume; quit on TITLE, cleared banner, DEFEAT, VICTORY; close How-to page),
+L (restart level from pause), G (restart game from pause), Q (quit from
+pause), H (How to play on TITLE), N (skip stage while PLAYING), 1/2/3 (use
+boost), WASD + Space (keyboard mode), mouse click + A (MOUSE mode), F
+(maximize toggle).
+
+`./build.sh`: compile OK, **67/67 JUnit tests pass** (JUnit covers
+Hitbox/GameMap/Pathfinder/PathFollower/Game movement, not the Swing UI).
+
 ## 2026-12-08 — Tutorial button on the home screen
 
 Added a **Tutorial** button to the bottom control bar (which is always visible,

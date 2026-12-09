@@ -388,7 +388,7 @@ public abstract class Enemy implements PathFollower.Mover {
                 g2.drawImage(img, left, top, w, h, null);
             }
         }
-        drawRedHitbox(g2);
+        //drawRedHitbox(g2); debug code
         drawHealthBar(g2);
     }
 
