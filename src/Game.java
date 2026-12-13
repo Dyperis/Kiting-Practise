@@ -7,8 +7,8 @@ import java.util.Random;
  * Game class
  * Owns the whole simulation and level progression: the player, the current map,
  * the live enemies, in-flight arrows/ice-balls, ground and held boosts, the
- * active boost effects, and the flow state (title / playing / cleared / defeat
- * / victory). It applies the collision and combat rules each tick; the
+ * active boost effects, and the flow state (title / playing / paused / cleared
+ * / defeat / victory). It applies the collision and combat rules each tick; the
  * {@link GamePanel} only reads its state to render and forwards input here.
  *
  * @author Dang Phan
@@ -25,13 +25,15 @@ public class Game {
     /**
      * High-level flow of a run. TITLE is the home screen shown first: the world is
      * not built and nothing runs until the player presses Enter (which loads level
-     * 1). PLAYING runs the simulation; LEVEL_CLEARED shows a banner for a couple of
-     * seconds before auto-advancing; DEFEAT and VICTORY wait for the R key to retry
-     * / restart. In every non-PLAYING state there is no movement, no attacking, and
-     * no enemy updates, but the panel keeps drawing.
+     * 1). PLAYING runs the simulation; PAUSED freezes it (Esc toggles PLAYING and
+     * PAUSED, and the panel shows a popup with resume / restart / quit options);
+     * LEVEL_CLEARED shows a banner for a couple of seconds before auto-advancing;
+     * DEFEAT and VICTORY wait for R / Enter to retry the stage or start a new run.
+     * In every non-PLAYING state there is no movement, no attacking, and no enemy
+     * updates, but the panel keeps drawing.
      */
     public enum GameState {
-        TITLE, PLAYING, LEVEL_CLEARED, DEFEAT, VICTORY
+        TITLE, PLAYING, PAUSED, LEVEL_CLEARED, DEFEAT, VICTORY
     }
 
     /**
@@ -337,10 +339,48 @@ public class Game {
 
     /**
      * Enter key: from the TITLE home screen, build level 1 and start playing.
-     * Ignored in every other state.
+     * On DEFEAT or VICTORY it starts a brand-new run from the first level
+     * (loadLevel resets HP, stage, enemies, arrows, ice-balls, ground and held
+     * boosts, effect timers and the attack cooldown). Ignored otherwise.
      */
     public void onEnterPressed() {
-        if (state == GameState.TITLE) {
+        if (state == GameState.TITLE || state == GameState.DEFEAT
+                || state == GameState.VICTORY) {
+            loadLevel(0);
+        }
+    }
+
+    /**
+     * Esc key while PLAYING/PAUSED: moves PLAYING to PAUSED and PAUSED back to
+     * PLAYING. The simulation only advances while PLAYING, so a paused game is
+     * fully frozen (no movement, enemies, projectiles, cooldowns, boost timers
+     * or spawns). Ignored in every other state.
+     */
+    public void togglePause() {
+        if (state == GameState.PLAYING) {
+            state = GameState.PAUSED;
+        } else if (state == GameState.PAUSED) {
+            state = GameState.PLAYING;
+        }
+    }
+
+    /**
+     * Rebuilds the current level from scratch (loadLevel at the current index),
+     * as if it had just started. Only allowed while PAUSED (the pause menu's
+     * "Restart level"); ignored otherwise.
+     */
+    public void restartLevel() {
+        if (state == GameState.PAUSED) {
+            loadLevel(levelIndex);
+        }
+    }
+
+    /**
+     * Restarts the whole run from the first level (loadLevel(0)). Only allowed
+     * while PAUSED (the pause menu's "Restart game"); ignored otherwise.
+     */
+    public void restartGame() {
+        if (state == GameState.PAUSED) {
             loadLevel(0);
         }
     }
