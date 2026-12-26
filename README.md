@@ -1,5 +1,7 @@
 # Kiting Practise
 
+> **This Java version is finished and won't be worked on anymore.** The next version is being written in C# with Godot, in a new repo: [Kite God](https://github.com/Dyperis/Kite-God). The final Java version is tagged `project5-final`.
+
 ## Game's goal
 Getting you familiar and good an kiting, a mechanics about shooting, moving then shooting the game.
 The game aim for you to be mindful about spacing, the environment around you and the different power up that spawns.
